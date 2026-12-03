@@ -435,7 +435,7 @@
       if (signal) signal.addEventListener('abort', abort, {once:true});
       var timer = setTimeout(function () { timeout = true; controller.abort(); }, options.method ? (config.writeTimeoutMs || 60000) : (config.readTimeoutMs || 15000));
       try {
-        var response = await fetcher(context + path, {method:options.method || 'GET',credentials:'same-origin',signal:controller.signal,headers:Object.assign({Accept:'application/json'}, options.form ? {'X-Atlassian-Token':'nocheck'} : options.body ? Object.assign({'Content-Type':'application/json'}, options.method && !/^(?:GET|HEAD)$/i.test(options.method) ? {'X-Requested-With':'XMLHttpRequest'} : {}) : {}),body:options.form || (options.body ? JSON.stringify(options.body) : undefined)});
+        var response = await fetcher(context + path, {method:options.method || 'GET',credentials:'same-origin',cache:options.cache,signal:controller.signal,headers:Object.assign({Accept:'application/json'}, options.form ? {'X-Atlassian-Token':'nocheck'} : options.body ? Object.assign({'Content-Type':'application/json'}, options.method && !/^(?:GET|HEAD)$/i.test(options.method) ? {'X-Requested-With':'XMLHttpRequest'} : {}) : {}),body:options.form || (options.body ? JSON.stringify(options.body) : undefined)});
         var raw = await response.text(), data = null;
         try { data = raw ? JSON.parse(raw) : null; } catch (_) {
           // A few Data Center validators return text/plain instead of JSON.
@@ -535,9 +535,40 @@
     }
     async function children(parentId, options) {
       options = options || {}; parentId = numeric(parentId, 'parent page ID'); var page = pagination(options);
-      await getPage(parentId, {signal:options.signal});
-      var data = await request('/rest/api/content/' + parentId + '/child/page?' + new URLSearchParams({start:page.start,limit:page.limit,expand:PAGE_EXPAND}), {signal:options.signal});
+      await getPage(parentId, {signal:options.signal,cache:'no-store'});
+      var data = await request('/rest/api/content/' + parentId + '/child/page?' + new URLSearchParams({start:page.start,limit:page.limit,expand:PAGE_EXPAND}), {signal:options.signal,cache:'no-store'});
       return result(data, page, parentId);
+    }
+    async function projectChildrenFromSpace(options) {
+      options = options || {};
+      var parent = numeric(pages.projects, 'Projects parent page ID'), matches = [], seen = new Set(), start = 0, reads = 0;
+      function alive() { if (options.signal && options.signal.aborted) throw fault('The request was cancelled.', 'ABORTED'); }
+      alive(); await getPage(parent, {signal:options.signal,cache:'no-store'}); alive();
+      // Reconcile an empty native child collection against the independent,
+      // unindexed native space listing. Only verified immediate children qualify.
+      // Do not infer records from sidebar labels or configured project page IDs.
+      for (;;) {
+        alive();
+        if (++reads > 200) throw fault('Project pages could not be verified completely. Use the native page tree or try again.', 'PROJECTS_INCOMPLETE');
+        var data = await request('/rest/api/space/' + encodeURIComponent(space) + '/content/page?' + new URLSearchParams({depth:'all',start:start,limit:100,expand:PAGE_EXPAND}), {signal:options.signal,cache:'no-store'});
+        alive();
+        if (!Array.isArray(data.results) || data.results.length > 100 || data.start != null && data.start !== start) throw fault('Confluence returned an invalid space page collection.', 'INVALID_RESPONSE');
+        for (var record of data.results) {
+          scope(record, true, null, true);
+          var id = String(record.id);
+          if (seen.has(id)) throw fault('The native page collection changed while verifying project pages. Try again.', 'PROJECTS_INCOMPLETE');
+          if (seen.size >= 10000) throw fault('The Mosaic space has more than 10,000 pages. Project pages could not be verified completely; use the native page tree.', 'PROJECTS_INCOMPLETE');
+          seen.add(id);
+          if (excluded(record) || String(record.ancestors.at(-1)?.id || '') !== parent) continue;
+          if (typeof record.title !== 'string' || !record.title.trim() || typeof record.body?.storage?.value !== 'string') throw fault('Confluence omitted project page content. Try again.', 'INVALID_RESPONSE');
+          matches.push(card(record));
+        }
+        var more = !!data._links?.next || !data._links && data.results.length === 100;
+        if (!more) break;
+        if (!data.results.length) throw fault('Confluence pagination did not advance while verifying project pages. Try again.', 'PROJECTS_INCOMPLETE');
+        start += data.results.length;
+      }
+      alive(); return {results:matches};
     }
     async function insights(query, options) {
       options=options||{};var position=pagination(options),parent=numeric(pages.insights,'Insights parent page ID');
@@ -836,7 +867,7 @@
         }
       } finally { mutation = false; }
     }
-    return Object.freeze({search:search,insights:insights,children:children,getPage:getPage,publish:publish,uploadAttachment:uploadAttachment,listAttachments:listAttachments,getPendingPublication:function () { return pending ? Object.assign({}, pending,storageParts(pending.html,pending.id,context)) : null; },user:async function () { await ensureRoot(); return request('/rest/api/user/current'); }});
+    return Object.freeze({search:search,insights:insights,children:children,projectChildrenFromSpace:projectChildrenFromSpace,getPage:getPage,publish:publish,uploadAttachment:uploadAttachment,listAttachments:listAttachments,getPendingPublication:function () { return pending ? Object.assign({}, pending,storageParts(pending.html,pending.id,context)) : null; },user:async function () { await ensureRoot(); return request('/rest/api/user/current'); }});
   }
   var api = Object.freeze({create:create,validateHTML:validateHTML,safeURL:safeURL,safeImageURL:safeImageURL,createAttachmentHTML:createAttachmentHTML,excerpt:excerpt});
   root.MosaicAPI = api;
@@ -2314,9 +2345,26 @@
           if (rows.length) settle('ready');
           if (!result.hasMore) {
             if (!rows.length) {
+              status.textContent = 'Checking native project pages…';
+              if (typeof api.projectChildrenFromSpace !== 'function') throw Error('Project pages could not be verified. Refresh this page and try again.');
+              var recovered = await api.projectChildrenFromSpace({signal: controller.signal});
+              if (dead || controller.signal.aborted) { settle('cancelled'); return; }
+              if (!recovered || !Array.isArray(recovered.results) || recovered.results.length > 10000) throw Error('Confluence returned an invalid project collection.');
+              recovered.results.forEach(function (page) {
+                validated(page);
+                var id = String(page.id);
+                if (seen.has(id)) throw Error('The project list changed while loading. Try again to read the current pages.');
+                seen.add(id);
+              });
+              recovered.results.forEach(function (page) { card(page, rows.length); rows.push(page); });
+              status.textContent = count();
+            }
+            if (!rows.length) {
               message.hidden = false; message.setAttribute('role', 'status');
               add(message, 'h2', '', 'No project pages yet');
               add(message, 'p', '', 'Pages added directly under Projects will appear here.');
+              var refresh = add(message, 'button', 'mo-button mo-button-secondary', 'Refresh project pages');
+              refresh.type = 'button'; refresh.addEventListener('click', load);
             }
             settle('ready'); return;
           }

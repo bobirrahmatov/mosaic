@@ -58,9 +58,10 @@
 #mosaic .mh-group-row>th:nth-child(2),#mosaic .mh-item-row>td:nth-child(2){position:sticky;left:140px;z-index:1;border-right:1px solid var(--mo-line)}
 #mosaic .mh-group-row:hover>:is(td,th){background:var(--mosaic-theme-selected,#eaf1ff)}
 #mosaic .mh-group-row .mh-section-cell{font-size:10px;color:var(--mo-muted);text-transform:uppercase;letter-spacing:.035em}
-#mosaic .mh-group-toggle{border:0;background:transparent;color:var(--mo-ink);padding:0;display:flex;align-items:center;gap:10px;font:600 13px/1.5 'Citi-Sans-Text',Arial,sans-serif;text-align:left;min-height:30px}
+#mosaic .mh-group-toggle{border:0;border-radius:6px;background:transparent;color:var(--mo-ink);padding:3px 4px;display:flex;align-items:center;gap:8px;font:600 13px/1.5 'Citi-Sans-Text',Arial,sans-serif;text-align:left;min-height:32px;width:100%;min-width:0;overflow-wrap:anywhere;cursor:pointer}
 #mosaic .mh-group-toggle[aria-disabled=true]{cursor:default}
-#mosaic .mh-chevron{color:var(--mo-blue);font-size:19px;width:13px;flex:none}
+#mosaic .mh-group-toggle .mh-chevron{display:block;color:var(--mo-blue);width:20px;height:20px;max-width:none;flex:0 0 20px;fill:none;stroke:currentColor;transform:rotate(0deg);transform-origin:center;pointer-events:none}
+#mosaic .mh-group-toggle[aria-expanded=true] .mh-chevron{transform:rotate(90deg)}
 #mosaic .mh-item-row>:is(td,th),#mosaic .mh-add-row>td{background:var(--mo-soft)}
 #mosaic .mh-item-row .mh-item-level{font-size:10px;color:var(--mo-muted)}
 #mosaic .mh-item-level>span{display:block;margin-bottom:5px}
@@ -142,6 +143,8 @@ html:is([data-color-mode=dark],[data-theme=dark]) #mosaic .mh-tone-parked2{--mh-
 #mosaic :is(.mh-inline-cancel,.mh-dates):hover{text-decoration:underline}
 #mosaic .mh-dates:disabled{opacity:.55;cursor:default}
 #mosaic .mh-root :is(button,input,textarea):focus-visible{outline:2px solid var(--mo-blue);outline-offset:3px}
+#mosaic .mh-root .mh-group-toggle:focus:not(:focus-visible){outline:none;box-shadow:none}
+#mosaic .mh-root .mh-group-toggle:focus-visible{outline:2px solid var(--mo-blue);outline-offset:2px}
 .mh-dialog-field textarea{resize:vertical;min-height:80px}
 @media(max-width:700px){#mosaic .mh-view-bar{gap:12px}#mosaic .mh-view-bar .mh-actions{width:auto;margin-left:auto}#mosaic .mh-tab{padding:8px 14px}#mosaic .mh-tabs{max-width:100%}}
 @media print{#mosaic .mh-view-bar,#mosaic .mh-inline-cancel{display:none!important}}

@@ -521,7 +521,7 @@
       if (!user || Array.isArray(user) || user.type !== 'known' || typeof user.username !== 'string' || !user.username) {
         return {canEdit: false, reason: 'unverified'};
       }
-      var allowed = ['BR47249', 'JC85391', 'BR47249@CEDT.COM', 'JC85391@CEDT.COM'].includes(user.username.toUpperCase());
+      var allowed = ['BR47149', 'JC85391', 'BR47149@CEDT.COM', 'JC85391@CEDT.COM'].includes(user.username.toUpperCase());
       return {canEdit: allowed, reason: allowed ? 'allowed' : 'restricted'};
     }
     async function requireEditor(signal) {
@@ -531,7 +531,7 @@
         if (error.code === 'ABORTED') throw error;
         throw fault('Your editing access could not be verified. Reload to check your signed-in account; your draft has not been saved.', 'EDITOR_ACCESS_UNAVAILABLE');
       }
-      if (!result.canEdit) throw fault('Heatmap editing is available only to BR47249 and JC85391. Your draft has not been saved.', 'EDITOR_FORBIDDEN');
+      if (!result.canEdit) throw fault('Heatmap editing is available only to BR47149 and JC85391. Your draft has not been saved.', 'EDITOR_FORBIDDEN');
     }
     async function attachment(signal) {
       var response = await request(base + '/child/attachment?' + new URLSearchParams({filename: FILE, expand: 'container,version', limit: 2}), {signal: signal});
@@ -1113,6 +1113,11 @@
     const add = (parent, tag, cls, text) => { const n = el(tag,cls,text); parent.append(n); return n; };
     const listen = (node,type,fn,capture=false) => { node.addEventListener(type,fn,capture); removers.push(() => node.removeEventListener(type,fn,capture)); };
     const button = (parent,label,action,primary) => { const n=add(parent,'button','mh-button'+(primary?' mh-primary':''),label); n.type='button'; if(action)n.dataset.action=action; return n; };
+    function capabilityChevron(){
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      Object.entries({class:'mh-chevron',viewBox:'0 0 20 20',width:'20',height:'20',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}).forEach(([name,value])=>svg.setAttribute(name,value));
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M7 4l6 6-6 6');svg.append(path);return svg;
+    }
     const root=add(target,'section','mh-root'); root.setAttribute('aria-label','Mosaic delivery heatmap');
     const heading=add(root,'header','mh-heading'); add(heading,'p','mo-eyebrow','Mosaic projects'); add(heading,'h1','','Delivery heatmap');
     add(heading,'p','mh-subtitle','Token Capable GC Booking Office');
@@ -1216,7 +1221,7 @@
     function renderTable(){rowChoices.splice(0).forEach(c=>c.destroy());groupViews.clear();rowViews.clear();tbody.replaceChildren();const groups=currentGroups();updateSummary(groups);empty.hidden=!!groups.length;scroll.hidden=!groups.length;
       if(!groups.length){empty.replaceChildren();add(empty,'h2','',draft.rows.length?'No matching capabilities':canEdit?'Build your shared plan':'No capabilities yet');add(empty,'p','',draft.rows.length?'Try another section, app or capability name.':canEdit?'Add a capability to get started.':'The shared plan has no items to display.');if(draft.rows.length)button(empty,'Clear filters','reset');}
       [...new Set(groups.map(g=>g.l1))].forEach(section=>{const divider=add(tbody,'tr','mh-section-row'),label=add(divider,'th');label.colSpan=7;label.scope='rowgroup';add(label,'span','mh-section-label',section);
-        groups.filter(g=>g.l1===section).forEach(group=>{const tr=add(tbody,'tr','mh-group-row');tr.dataset.group=group.key;add(tr,'td','mh-section-cell',group.l1);const name=add(tr,'th','mh-name-cell');name.scope='row';const open=expanded.has(group.key),toggle=button(name,group.l2);toggle.className='mh-group-toggle';toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-controls',uid+'-group-'+group.rows[0].id);const arrow=el('span','mh-chevron',open?'⌄':'›');arrow.setAttribute('aria-hidden','true');toggle.prepend(arrow);toggle.addEventListener('click',()=>{if(!finishInline())return;if(expanded.has(group.key))expanded.delete(group.key);else expanded.add(group.key);renderTable();groupViews.get(group.key)?.toggle.focus({preventScroll:true});});const apps=add(tr,'td','mh-apps');renderApps(apps,group.apps);const amount=add(tr,'td','mh-count-cell');add(amount,'span','mh-item-count',String(group.rows.length));const waves={};model.waves.forEach(w=>{const cell=add(tr,'td','mh-wave-cell');cell.setAttribute('headers',uid+'-column-'+w.key);badge(cell,group.waves[w.key]);waves[w.key]=cell;});groupViews.set(group.key,{apps,waves,toggle});
+        groups.filter(g=>g.l1===section).forEach(group=>{const tr=add(tbody,'tr','mh-group-row');tr.dataset.group=group.key;add(tr,'td','mh-section-cell',group.l1);const name=add(tr,'th','mh-name-cell');name.scope='row';const open=expanded.has(group.key),toggle=button(name,group.l2);toggle.className='mh-group-toggle';toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-controls',uid+'-group-'+group.rows[0].id);toggle.prepend(capabilityChevron());toggle.addEventListener('click',()=>{if(!finishInline())return;if(expanded.has(group.key))expanded.delete(group.key);else expanded.add(group.key);renderTable();groupViews.get(group.key)?.toggle.focus({preventScroll:true});});const apps=add(tr,'td','mh-apps');renderApps(apps,group.apps);const amount=add(tr,'td','mh-count-cell');add(amount,'span','mh-item-count',String(group.rows.length));const waves={};model.waves.forEach(w=>{const cell=add(tr,'td','mh-wave-cell');cell.setAttribute('headers',uid+'-column-'+w.key);badge(cell,group.waves[w.key]);waves[w.key]=cell;});groupViews.set(group.key,{apps,waves,toggle});
           group.rows.forEach((row,index)=>{
             const line=add(tbody,'tr','mh-item-row');line.hidden=!open;line.dataset.rowId=row.id;if(!index)line.id=uid+'-group-'+row.id;
             const level=add(line,'td','mh-item-level');add(level,'span','','L3');let remove;
