@@ -65,8 +65,9 @@
 #mosaic .mh-item-row>:is(td,th),#mosaic .mh-add-row>td{background:var(--mo-soft)}
 #mosaic .mh-item-row .mh-item-level{font-size:10px;color:var(--mo-muted)}
 #mosaic .mh-item-level>span{display:block;margin-bottom:5px}
-#mosaic .mh-remove{border:0;background:transparent;color:var(--mosaic-theme-danger,#b42318);padding:2px 0;text-decoration:none;font:inherit;font-size:11px}
-#mosaic .mh-remove:hover{text-decoration:underline}
+#mosaic .mh-remove{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:5px 12px;border:1px solid currentColor;border-radius:999px;background:var(--mosaic-theme-dangerBg,#fff1f0);color:var(--mosaic-theme-danger,#b42318);font:600 12px/1.5 'Citi-Sans-Text',Arial,sans-serif;text-decoration:none;cursor:pointer}
+#mosaic .mh-remove:hover{background:var(--mo-surface);text-decoration:none}
+#mosaic .mh-remove:disabled{opacity:.55;cursor:default}
 #mosaic .mh-item-content{font-weight:400;text-align:left}
 #mosaic .mh-item-name{display:block}
 #mosaic .mh-note{margin-top:5px;color:var(--mo-muted);font-size:11px}
@@ -137,6 +138,9 @@ html:is([data-color-mode=dark],[data-theme=dark]) #mosaic .mh-tone-parked2{--mh-
 #mosaic .mh-inline-value{display:block;max-width:100%;border:1px solid transparent;border-radius:5px;padding:4px 5px;margin-left:-6px;background:transparent;color:var(--mo-ink);font:400 12px/1.5 'Citi-Sans-Text',Arial,sans-serif;cursor:text;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap}
 #mosaic .mh-inline-value:hover{background:var(--mo-surface);border-color:var(--mo-line)}
 #mosaic .mh-inline-note{font-size:11px;color:var(--mo-muted)}
+#mosaic .mh-inline-value.mh-inline-note{width:100%;min-height:40px;margin-left:0;padding:8px 10px;border-color:var(--mo-line);border-radius:8px;background:var(--mo-surface);color:var(--mo-ink);font-size:12px}
+#mosaic .mh-inline-value.mh-inline-note-empty{display:inline-flex;align-items:center;width:auto;min-height:32px;padding:5px 12px;border-color:var(--mo-blue);border-radius:999px;background:var(--mosaic-theme-selected,#eaf1ff);color:var(--mo-blue);font-weight:600;cursor:pointer}
+#mosaic .mh-inline-value.mh-inline-note:hover{border-color:var(--mo-blue)}
 #mosaic .mh-inline-value:disabled{cursor:default}
 #mosaic .mh-inline-field textarea{height:auto;min-height:72px;resize:vertical;line-height:1.5}
 #mosaic :is(.mh-inline-cancel,.mh-dates){padding:3px 0;margin-top:3px;border:0;background:transparent;color:var(--mo-blue);font:400 11px/1.5 'Citi-Sans-Text',Arial,sans-serif;cursor:pointer;text-align:left}
