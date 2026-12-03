@@ -39,7 +39,7 @@
 /* Shared Mosaic deployment configuration. Keep page IDs in one place. */
 (function(w){'use strict';
   if(w.MosaicConfig)return;
-  var defaults={spaceKey:'mosaic',rootPageId:'3961414585',attachmentPageId:'3981001251',contextPath:'/confluence',pages:{home:'3961414585',about:'3981001532',team:'3981001536',resources:'3981001538',insights:'3981001542'},resources:[]};
+  var defaults={spaceKey:'mosaic',rootPageId:'3961414585',attachmentPageId:'3981001251',contextPath:'/confluence',pages:{home:'3961414585',about:'3981001532',team:'3981001536',resources:'3981001538',insights:'3981001542',projects:'4033663082',heatmap:'4033663102'},resources:[]};
   function resolve(overrides){var c=Object.assign({},defaults,overrides||{});c.pages=Object.assign({},defaults.pages,(overrides||{}).pages||{});c.pages.home=c.rootPageId;return c;}
   function asset(c,file){return (c.assetBase||c.contextPath+'/download/attachments/'+c.attachmentPageId+'/').replace(/\/?$/,'/')+encodeURIComponent(file);}
   function page(c,key){var id=c.pages[key]||key;return c.contextPath+'/pages/viewpage.action?pageId='+encodeURIComponent(id);}
@@ -1101,8 +1101,9 @@
   'use strict';
   if (w.MosaicHost) return;
   var ICONS = {"home":"M5.5 3.25C4.25736 3.25 3.25 4.25736 3.25 5.5V8.99998C3.25 10.2426 4.25736 11.25 5.5 11.25H9C10.2426 11.25 11.25 10.2426 11.25 8.99998V5.5C11.25 4.25736 10.2426 3.25 9 3.25H5.5ZM4.75 5.5C4.75 5.08579 5.08579 4.75 5.5 4.75H9C9.41421 4.75 9.75 5.08579 9.75 5.5V8.99998C9.75 9.41419 9.41421 9.74998 9 9.74998H5.5C5.08579 9.74998 4.75 9.41419 4.75 8.99998V5.5ZM5.5 12.75C4.25736 12.75 3.25 13.7574 3.25 15V18.5C3.25 19.7426 4.25736 20.75 5.5 20.75H9C10.2426 20.75 11.25 19.7427 11.25 18.5V15C11.25 13.7574 10.2426 12.75 9 12.75H5.5ZM4.75 15C4.75 14.5858 5.08579 14.25 5.5 14.25H9C9.41421 14.25 9.75 14.5858 9.75 15V18.5C9.75 18.9142 9.41421 19.25 9 19.25H5.5C5.08579 19.25 4.75 18.9142 4.75 18.5V15ZM12.75 5.5C12.75 4.25736 13.7574 3.25 15 3.25H18.5C19.7426 3.25 20.75 4.25736 20.75 5.5V8.99998C20.75 10.2426 19.7426 11.25 18.5 11.25H15C13.7574 11.25 12.75 10.2426 12.75 8.99998V5.5ZM15 4.75C14.5858 4.75 14.25 5.08579 14.25 5.5V8.99998C14.25 9.41419 14.5858 9.74998 15 9.74998H18.5C18.9142 9.74998 19.25 9.41419 19.25 8.99998V5.5C19.25 5.08579 18.9142 4.75 18.5 4.75H15ZM15 12.75C13.7574 12.75 12.75 13.7574 12.75 15V18.5C12.75 19.7426 13.7574 20.75 15 20.75H18.5C19.7426 20.75 20.75 19.7427 20.75 18.5V15C20.75 13.7574 19.7426 12.75 18.5 12.75H15ZM14.25 15C14.25 14.5858 14.5858 14.25 15 14.25H18.5C18.9142 14.25 19.25 14.5858 19.25 15V18.5C19.25 18.9142 18.9142 19.25 18.5 19.25H15C14.5858 19.25 14.25 18.9142 14.25 18.5V15Z","about":"M5.5 3.25C4.25736 3.25 3.25 4.25736 3.25 5.5V18.5C3.25 19.7426 4.25736 20.75 5.5 20.75H18.5001C19.7427 20.75 20.7501 19.7426 20.7501 18.5V5.5C20.7501 4.25736 19.7427 3.25 18.5001 3.25H5.5ZM4.75 5.5C4.75 5.08579 5.08579 4.75 5.5 4.75H18.5001C18.9143 4.75 19.2501 5.08579 19.2501 5.5V18.5C19.2501 18.9142 18.9143 19.25 18.5001 19.25H5.5C5.08579 19.25 4.75 18.9142 4.75 18.5V5.5ZM6.25005 9.7143C6.25005 9.30008 6.58583 8.9643 7.00005 8.9643L17 8.96429C17.4143 8.96429 17.75 9.30008 17.75 9.71429C17.75 10.1285 17.4143 10.4643 17 10.4643L7.00005 10.4643C6.58583 10.4643 6.25005 10.1285 6.25005 9.7143ZM6.25005 14.2857C6.25005 13.8715 6.58583 13.5357 7.00005 13.5357H17C17.4143 13.5357 17.75 13.8715 17.75 14.2857C17.75 14.6999 17.4143 15.0357 17 15.0357H7.00005C6.58583 15.0357 6.25005 14.6999 6.25005 14.2857Z","team":"M8.80443 5.60156C7.59109 5.60156 6.60749 6.58517 6.60749 7.79851C6.60749 9.01185 7.59109 9.99545 8.80443 9.99545C10.0178 9.99545 11.0014 9.01185 11.0014 7.79851C11.0014 6.58517 10.0178 5.60156 8.80443 5.60156ZM5.10749 7.79851C5.10749 5.75674 6.76267 4.10156 8.80443 4.10156C10.8462 4.10156 12.5014 5.75674 12.5014 7.79851C12.5014 9.84027 10.8462 11.4955 8.80443 11.4955C6.76267 11.4955 5.10749 9.84027 5.10749 7.79851ZM4.86252 15.3208C4.08769 16.0881 3.70377 17.0608 3.51705 17.8611C3.48384 18.0034 3.5211 18.1175 3.60712 18.2112C3.70161 18.3141 3.86659 18.3987 4.07591 18.3987H13.4249C13.6343 18.3987 13.7992 18.3141 13.8937 18.2112C13.9797 18.1175 14.017 18.0034 13.9838 17.8611C13.7971 17.0608 13.4132 16.0881 12.6383 15.3208C11.8821 14.572 10.6899 13.955 8.75042 13.955C6.81096 13.955 5.61877 14.572 4.86252 15.3208ZM3.8071 14.2549C4.87163 13.2009 6.45602 12.455 8.75042 12.455C11.0448 12.455 12.6292 13.2009 13.6937 14.2549C14.7397 15.2906 15.2207 16.5607 15.4446 17.5202C15.7658 18.8971 14.6071 19.8987 13.4249 19.8987H4.07591C2.89369 19.8987 1.73504 18.8971 2.05628 17.5202C2.28015 16.5607 2.76117 15.2906 3.8071 14.2549ZM15.3042 11.4955C14.4702 11.4955 13.7006 11.2193 13.0821 10.7533C13.3742 10.3314 13.6054 9.86419 13.7632 9.36432C14.1597 9.75463 14.7039 9.99545 15.3042 9.99545C16.5176 9.99545 17.5012 9.01185 17.5012 7.79851C17.5012 6.58517 16.5176 5.60156 15.3042 5.60156C14.7039 5.60156 14.1597 5.84239 13.7632 6.23271C13.6054 5.73284 13.3741 5.26561 13.082 4.84371C13.7006 4.37777 14.4702 4.10156 15.3042 4.10156C17.346 4.10156 19.0012 5.75674 19.0012 7.79851C19.0012 9.84027 17.346 11.4955 15.3042 11.4955ZM19.9248 19.8987H16.3901C16.7014 19.4736 16.9159 18.969 16.9827 18.3987H19.9248C20.1341 18.3987 20.2991 18.3141 20.3936 18.2112C20.4796 18.1175 20.5169 18.0034 20.4837 17.861C20.2969 17.0607 19.913 16.088 19.1382 15.3208C18.4047 14.5945 17.261 13.9921 15.4231 13.9566C15.2232 13.6945 14.9995 13.437 14.7491 13.1891C14.5144 12.9566 14.262 12.7384 13.9916 12.5362C14.3853 12.4831 14.8044 12.4549 15.2503 12.4549C17.5447 12.4549 19.1291 13.2008 20.1936 14.2549C21.2395 15.2906 21.7206 16.5607 21.9444 17.5202C22.2657 18.8971 21.107 19.8987 19.9248 19.8987Z","resources":"M8.50391 4.25C8.50391 3.83579 8.83969 3.5 9.25391 3.5H15.2777C15.4766 3.5 15.6674 3.57902 15.8081 3.71967L18.2807 6.19234C18.4214 6.333 18.5004 6.52376 18.5004 6.72268V16.75C18.5004 17.1642 18.1646 17.5 17.7504 17.5H16.248V17.4993H14.748V17.5H9.25391C8.83969 17.5 8.50391 17.1642 8.50391 16.75V4.25ZM14.748 19H9.25391C8.01126 19 7.00391 17.9926 7.00391 16.75V6.49854H6.24805C5.83383 6.49854 5.49805 6.83432 5.49805 7.24854V19.75C5.49805 20.1642 5.83383 20.5 6.24805 20.5H13.998C14.4123 20.5 14.748 20.1642 14.748 19.75L14.748 19ZM7.00391 4.99854V4.25C7.00391 3.00736 8.01127 2 9.25391 2H15.2777C15.8745 2 16.4468 2.23705 16.8687 2.659L19.3414 5.13168C19.7634 5.55364 20.0004 6.12594 20.0004 6.72268V16.75C20.0004 17.9926 18.9931 19 17.7504 19H16.248L16.248 19.75C16.248 20.9926 15.2407 22 13.998 22H6.24805C5.00541 22 3.99805 20.9926 3.99805 19.75V7.24854C3.99805 6.00589 5.00541 4.99854 6.24805 4.99854H7.00391Z","insights":"M5.5 3.25C4.25736 3.25 3.25 4.25736 3.25 5.5V18.5C3.25 19.7426 4.25736 20.75 5.5 20.75H18.5001C19.7427 20.75 20.7501 19.7426 20.7501 18.5V5.5C20.7501 4.25736 19.7427 3.25 18.5001 3.25H5.5ZM4.75 5.5C4.75 5.08579 5.08579 4.75 5.5 4.75H18.5001C18.9143 4.75 19.2501 5.08579 19.2501 5.5V18.5C19.2501 18.9142 18.9143 19.25 18.5001 19.25H5.5C5.08579 19.25 4.75 18.9142 4.75 18.5V5.5ZM6.25005 9.7143C6.25005 9.30008 6.58583 8.9643 7.00005 8.9643L17 8.96429C17.4143 8.96429 17.75 9.30008 17.75 9.71429C17.75 10.1285 17.4143 10.4643 17 10.4643L7.00005 10.4643C6.58583 10.4643 6.25005 10.1285 6.25005 9.7143ZM6.25005 14.2857C6.25005 13.8715 6.58583 13.5357 7.00005 13.5357H17C17.4143 13.5357 17.75 13.8715 17.75 14.2857C17.75 14.6999 17.4143 15.0357 17 15.0357H7.00005C6.58583 15.0357 6.25005 14.6999 6.25005 14.2857Z"};
+  ICONS.projects='M3 4h7l2 3h9v13H3V4Zm1.5 1.5v13h15V8.5h-8.3l-2-3H4.5Z';
   var DEFAULTS = {spaceKey:'mosaic', rootPageId:'3961414585', contextPath:'/confluence',
-    pageIds:{home:'3961414585',about:'3981001532',team:'3981001536',resources:'3981001538',insights:'3981001542'}};
+    pageIds:{home:'3961414585',about:'3981001532',team:'3981001536',resources:'3981001538',insights:'3981001542',projects:'4033663082',heatmap:'4033663102'}};
   var nativeToggle = '.acs-side-bar-toggle,.ia-toggle-button,.expand-collapse-trigger';
   var floating = 'aui-dropdown-menu,.aui-dropdown2,.aui-layer,[role="menu"],[role="listbox"],[role="dialog"]';
   var cfg, state = {active:false,pending:false,pageId:'',isHome:false}, epoch=0, observer, resizeObserver, queued=false;
@@ -1199,7 +1200,7 @@
     enhanceToggle();
     host.querySelectorAll('a[href]').forEach(function(a){
       if(links.has(a)||a.closest(floating+', [data-mosaic-owned]')||a.matches(nativeToggle+', [role="button"], [aria-expanded], .plugin_pagetree_childtoggle'))return;
-      var id=linkId(a),kind=Object.keys(cfg.pageIds).find(function(key){return String(cfg.pageIds[key])===id;});
+      var id=linkId(a),kind=Object.keys(cfg.pageIds).find(function(key){return key!=='heatmap'&&String(cfg.pageIds[key])===id;});
       if(!id||(!kind&&!a.closest('.plugin_pagetree,.plugin_pagetree_children,.plugin_pagetree_children_content')))return;
       var label=d.createElement('span');label.className='mosaic-native-label';while(a.firstChild)label.append(a.firstChild);
       var icon=svg(kind);a.append(icon,label);var record={label:label,icon:icon,aria:a.getAttribute('aria-label')};links.set(a,record);mark(a,'mosaic-native-link');if(!kind)mark(a,'mosaic-native-child-link');
@@ -1351,7 +1352,7 @@
     var widget=d.querySelector('[data-mosaic-page-actions],[data-mosaic-add-page]'),root=d.querySelector('[data-mosaic-root]');
     var validRoot=root&&String(cfg.pageIds[root.getAttribute('data-mosaic-role')])===state.pageId;
     var content=validRoot?root:nativeContent();
-    if(customEditor()||state.isHome||!widget||!w.MosaicExport||root&&!validRoot){removeReaderTools();return;}
+    if(customEditor()||state.isHome||state.pageId===String(cfg.pageIds.heatmap)||!widget||!w.MosaicExport||root&&!validRoot){removeReaderTools();return;}
     var surface=validRoot?root:nativePresentation?.surface||content?.closest('#content,.native-page')||content?.closest('#main-content')||content;
     if(readerTools&&(!readerTools.isConnected||!readerContent?.isConnected||readerContent!==content||readerWidget!==widget||readerSurface!==surface))removeReaderTools();
     if(readerTools){syncReaderEdit();return;}
@@ -2131,6 +2132,134 @@
 })(window,document);
 
 ;
+/* Load the editable heatmap only on its configured page. */
+(function (w, d) {
+  'use strict';
+  if (w.MosaicHeatmapLoader) return;
+  var resources = new Map(), packages = new Map(), instances = new WeakMap();
+  var core = d.currentScript?.src || d.getElementById('mosaic-core')?.src;
+  var revision = core ? new URL(core, w.location.href).searchParams.get('v') : '';
+  if (!revision) revision = Date.now().toString(36);
+  function baseFor(config) {
+    var url = new URL(config.assetBase || config.contextPath + '/download/attachments/' + config.attachmentPageId + '/', w.location.href);
+    if (url.origin !== w.location.origin || !/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) throw Error('The heatmap requires a local Mosaic attachment path.');
+    return url.href.replace(/\/?$/, '/');
+  }
+  function resource(base, file, style) {
+    var url = base + file + '?v=' + encodeURIComponent(revision);
+    if (resources.has(url)) return resources.get(url);
+    var promise = new Promise(function (resolve, reject) {
+      var node = d.createElement(style ? 'link' : 'script'), done = false;
+      node.dataset.mosaicComponent = 'heatmap';
+      if (style) { node.rel = 'stylesheet'; node.href = url; }
+      else { node.src = url; node.async = true; }
+      function finish(error) {
+        if (done) return; done = true; w.clearTimeout(timer); node.onload = node.onerror = null;
+        if (error) { node.remove(); reject(error); } else resolve(node);
+      }
+      node.onload = function () { finish(); };
+      node.onerror = function () { finish(Error('The heatmap could not load. Please try again.')); };
+      var timer = w.setTimeout(function () { finish(Error('Loading the heatmap timed out. Please try again.')); }, 12000);
+      d.head.append(node);
+    }).catch(function (error) { resources.delete(url); throw error; });
+    resources.set(url, promise); return promise;
+  }
+  function clearScript(base) {
+    var url = base + 'mosaic-heatmap.min.js?v=' + encodeURIComponent(revision);
+    resources.delete(url);
+    d.querySelectorAll('script[data-mosaic-component="heatmap"]').forEach(function (node) { if (node.src === url) node.remove(); });
+  }
+  function load(config) {
+    var base; try { base = baseFor(config); } catch (error) { return Promise.reject(error); }
+    if (packages.has(base)) return packages.get(base);
+    var promise = Promise.allSettled([resource(base, 'mosaic-heatmap.css', true), resource(base, 'mosaic-heatmap.min.js', false)]).then(function (results) {
+      var failure = results.find(function (result) { return result.status === 'rejected'; });
+      if (failure) throw failure.reason;
+      if (!w.MosaicHeatmap?.mount || !w.MosaicHeatmapModel?.normalizeDocument || !w.MosaicHeatmapStore?.create || typeof w.MosaicHeatmapAutosave?.create !== 'function' || typeof w.MosaicHeatmapViews?.mount !== 'function') throw Error('The heatmap attachment did not initialise. Please try again.');
+      return w.MosaicHeatmap;
+    }).catch(function (error) { packages.delete(base); clearScript(base); throw error; });
+    packages.set(base, promise); return promise;
+  }
+  function mount(target, options) {
+    options = options || {};
+    if (instances.has(target)) return instances.get(target);
+    var active = true, component, attempt = 0, resolveReady;
+    var ready = new Promise(function (resolve) { resolveReady = resolve; });
+    function settle(status) { if (resolveReady) { resolveReady({status: status}); resolveReady = null; } }
+    function start() {
+      if (!active) return;
+      var token = ++attempt;
+      target.replaceChildren(); target.setAttribute('aria-busy', 'true');
+      var status = d.createElement('p'); status.className = 'mo-status'; status.setAttribute('role', 'status'); status.textContent = 'Loading delivery heatmap…'; target.append(status);
+      load(options.config).then(async function (renderer) {
+        if (!active || token !== attempt || !target.isConnected) { settle('cancelled'); return; }
+        target.replaceChildren(); component = renderer.mount(target, {config: options.config, signal: options.signal});
+        var result = await component.ready;
+        if (active && token === attempt) settle(result?.status || 'ready');
+      }).catch(function (error) {
+        if (!active || token !== attempt || !target.isConnected) { settle('cancelled'); return; }
+        component?.destroy(); component = null; target.replaceChildren();
+        var message = d.createElement('p'); message.setAttribute('role', 'alert'); message.textContent = error.message || 'The heatmap could not load.';
+        var retry = d.createElement('button'); retry.type = 'button'; retry.className = 'mo-button mo-button-secondary'; retry.textContent = 'Retry heatmap'; retry.addEventListener('click', start); target.append(message, retry); settle('error');
+      }).finally(function () { if (active && token === attempt) target.removeAttribute('aria-busy'); });
+    }
+    var handle = {ready: ready, canLeave: function () { return !component?.canLeave || component.canLeave(); }, destroy: function () {
+      if (!active) return; active = false; attempt++; settle('cancelled'); component?.destroy(); component = null;
+      options.signal?.removeEventListener('abort', handle.destroy); target.removeAttribute('aria-busy'); instances.delete(target);
+    }};
+    instances.set(target, handle); options.signal?.addEventListener('abort', handle.destroy, {once: true});
+    if (options.signal?.aborted) handle.destroy(); else start();
+    return handle;
+  }
+  w.MosaicHeatmapLoader = Object.freeze({mount: mount});
+})(window, document);
+
+;
+/* Mosaic Projects: a small landing surface for shared delivery tools. */
+(function (w) {
+  'use strict';
+  if (w.MosaicProjects) return;
+  function mount(target, options) {
+    var d = target.ownerDocument, config = options.config, cleanups = [];
+    function add(parent, tag, className, text) {
+      var node = d.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      parent.append(node);
+      return node;
+    }
+    var section = add(target, 'section', 'mo-projects');
+    var hero = add(section, 'div', 'mo-page-hero');
+    var image = add(hero, 'img');
+    image.alt = ''; image.width = 1200; image.height = 348;
+    image.loading = 'eager'; image.decoding = 'async'; image.setAttribute('fetchpriority', 'high');
+    image.src = w.MosaicConfig.asset(config, 'mosaic-cover-47.webp');
+    image.addEventListener('error', function () { image.hidden = true; }, {once: true});
+    var media = w.MosaicMedia?.prepare(image, hero, {eager: true, priority: true});
+    if (media) cleanups.push(function () { media.destroy(); });
+    add(hero, 'span', 'mo-page-banner-label', 'Projects').setAttribute('aria-hidden', 'true');
+    var body = add(section, 'div', 'mo-page-body');
+    var intro = add(body, 'header', 'mo-page-intro');
+    add(intro, 'p', 'mo-eyebrow', 'From plans to progress');
+    add(intro, 'h1', '', 'Projects');
+    add(intro, 'p', 'mo-lead', 'A shared view of what we’re delivering.');
+    add(intro, 'p', '', 'Explore programme priorities, track capabilities across delivery waves and keep the team’s progress up to date.');
+    var card = add(body, 'a', 'mo-project-card');
+    card.href = w.MosaicConfig.page(config, 'heatmap');
+    var picture = add(card, 'span', 'mo-project-symbol'); picture.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < 9; i++) add(picture, 'span');
+    var copy = add(card, 'div', 'mo-project-copy');
+    add(copy, 'p', 'mo-eyebrow', 'Token Capable GC Booking Office');
+    add(copy, 'h2', '', 'Delivery heatmap');
+    add(copy, 'p', '', 'See scope and progress by capability, application and delivery wave. Expand an area for detail or edit the shared baseline with your team.');
+    var action = add(copy, 'span', 'mo-project-action', 'Open heatmap');
+    var arrow = add(action, 'span', '', '→'); arrow.setAttribute('aria-hidden', 'true');
+    return {ready: Promise.resolve({status: 'ready'}), destroy: function () {cleanups.splice(0).forEach(function (fn) { fn(); }); section.remove();}};
+  }
+  w.MosaicProjects = Object.freeze({mount: mount});
+})(window);
+
+;
 /* Shared bookmarks: the native JSON attachment is canonical; this property only
  * serializes writes. Confluence attachment uploads do not expose a CAS version.
  * API references: developer.atlassian.com/server/confluence/rest/v1000/api-group-content-property/
@@ -2546,7 +2675,7 @@
 /* Mosaic Home / About / Resources. Native Confluence remains the content store. */
 (function(w,d){'use strict';
   if(w.MosaicSite)return;
-  var cfg,api,root,role,controller,editor,cleanup=[],generation=0,lastHash='',mounted=false,pageReady;
+  var cfg,api,root,role,controller,editor,heatmapComponent,cleanup=[],generation=0,lastHash='',mounted=false,pageReady;
   var arrow='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
   var glass='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.7"/><path d="m16 16 4.5 4.5"/></svg>';
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -2772,12 +2901,15 @@
       editor=instance;
     }catch(e){if(token===generation)errors(root,e,function(){writing(token,r);});}
   }
+  function projects(){root.replaceChildren();var component=w.MosaicProjects.mount(root,{config:cfg});cleanup.push(function(){component.destroy();});return component.ready;}
+  function heatmap(){root.replaceChildren();var component=w.MosaicHeatmapLoader.mount(root,{config:cfg,signal:controller.signal});heatmapComponent=component;cleanup.push(function(){if(heatmapComponent===component)heatmapComponent=null;component.destroy();});return component.ready;}
   function team(){root.innerHTML='<div data-mosaic-team></div>';var component=w.MosaicTeamLoader.mount(root.querySelector('[data-mosaic-team]'),cfg);cleanup.push(function(){component.destroy();});return component.ready;}
   function render(event){
     if(!mounted||root!==d.querySelector('[data-mosaic-root]'))return boot();
     var restoreSearchFocus=!!d.activeElement?.matches('form.mosaic-search input[type="search"]'),r=route();
     if(editor&&editor.isPublishing&&editor.isPublishing()){w.history.replaceState(null,'',lastHash||'#/');return pageReady;}
     if(editor&&editor.hasUnsavedChanges()&&!w.confirm('Leave this article and discard your unsaved changes?')){w.history.replaceState(null,'',lastHash||'#/');return pageReady;}
+    if(heatmapComponent&&heatmapComponent.canLeave&&!heatmapComponent.canLeave()){w.history.replaceState(null,'',lastHash||'#/');return pageReady;}
     lastHash=w.location.hash;var host=w.MosaicHost.boot(cfg);
     generation++;var token=generation;controller?.abort();controller=new AbortController();
     editor?.destroy();editor=null;cleanup.splice(0).forEach(function(fn){fn();});
@@ -2787,6 +2919,8 @@
     else if(role==='resources')initial=resources(token,r);
     else if(role==='team')initial=team();
     else if(role==='insights')initial=insights();
+    else if(role==='projects')initial=projects();
+    else if(role==='heatmap')initial=heatmap();
     else if(r.path==='/search'&&r.q.trim())initial=results(token,r);
     else initial=home(token);
     enhanceMedia(root);var searchControl=w.MosaicSearch?.enhance(root);
@@ -2817,7 +2951,7 @@
   async function boot(){
     var nextRoot=d.querySelector('[data-mosaic-root]'),nextRole=nextRoot?.getAttribute('data-mosaic-role');
     cfg=w.MosaicConfig.resolve(w.MOSAIC_CONFIG);
-    var supported=['home','about','resources','team','insights'].includes(nextRole),blocked=forbidden(),valid=supported&&!blocked&&matchesPage(cfg,nextRole);
+    var supported=['home','about','resources','team','insights','projects','heatmap'].includes(nextRole),blocked=forbidden(),valid=supported&&!blocked&&matchesPage(cfg,nextRole);
     if(mounted&&root===nextRoot&&role===nextRole&&valid)return pageReady;
     if(mounted)destroy();
     if(!nextRoot||!supported||blocked)return;
