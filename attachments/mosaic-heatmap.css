@@ -135,8 +135,8 @@ html:is([data-color-mode=dark],[data-theme=dark]) #mosaic .mh-tone-parked2{--mh-
 #mosaic .mh-tab:not([aria-selected=true]):hover{background:var(--mosaic-theme-selected,#eaf1ff);color:var(--mo-blue)}
 #mosaic .mh-inline-field{min-width:0}
 #mosaic .mh-inline-field+.mh-inline-field{margin-top:5px}
-#mosaic .mh-inline-value{display:block;max-width:100%;border:1px solid transparent;border-radius:5px;padding:4px 5px;margin-left:-6px;background:transparent;color:var(--mo-ink);font:400 12px/1.5 'Citi-Sans-Text',Arial,sans-serif;cursor:text;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap}
-#mosaic .mh-inline-value:hover{background:var(--mo-surface);border-color:var(--mo-line)}
+#mosaic .mh-inline-value{display:block;width:100%;max-width:100%;min-height:34px;border:1px solid var(--mo-line);border-radius:6px;padding:6px 8px;margin-left:0;background:var(--mo-surface);color:var(--mo-ink);font:400 12px/1.5 'Citi-Sans-Text',Arial,sans-serif;cursor:text;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap}
+#mosaic .mh-inline-value:hover{border-color:var(--mo-blue)}
 #mosaic .mh-inline-note{font-size:11px;color:var(--mo-muted)}
 #mosaic .mh-inline-value.mh-inline-note{width:100%;min-height:40px;margin-left:0;padding:8px 10px;border-color:var(--mo-line);border-radius:8px;background:var(--mo-surface);color:var(--mo-ink);font-size:12px}
 #mosaic .mh-inline-value.mh-inline-note-empty{display:inline-flex;align-items:center;width:auto;min-height:32px;padding:5px 12px;border-color:var(--mo-blue);border-radius:999px;background:var(--mosaic-theme-selected,#eaf1ff);color:var(--mo-blue);font-weight:600;cursor:pointer}
