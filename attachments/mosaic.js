@@ -2215,12 +2215,15 @@
 })(window, document);
 
 ;
-/* Mosaic Projects: a small landing surface for shared delivery tools. */
+/* Mosaic Projects: native child pages in a responsive project grid. */
 (function (w) {
   'use strict';
   if (w.MosaicProjects) return;
   function mount(target, options) {
-    var d = target.ownerDocument, config = options.config, cleanups = [];
+    var d = target.ownerDocument, config = options.config, api = options.api;
+    var dead = false, busy = false, controller = new w.AbortController(), mediaHandles = [], rows = [];
+    var resolveReady, ready = new Promise(function (resolve) { resolveReady = resolve; });
+    function settle(status) { if (resolveReady) { resolveReady({status: status}); resolveReady = null; } }
     function add(parent, tag, className, text) {
       var node = d.createElement(tag);
       if (className) node.className = className;
@@ -2234,27 +2237,108 @@
     image.alt = ''; image.width = 1200; image.height = 348;
     image.loading = 'eager'; image.decoding = 'async'; image.setAttribute('fetchpriority', 'high');
     image.src = w.MosaicConfig.asset(config, 'mosaic-cover-47.webp');
-    image.addEventListener('error', function () { image.hidden = true; }, {once: true});
-    var media = w.MosaicMedia?.prepare(image, hero, {eager: true, priority: true});
-    if (media) cleanups.push(function () { media.destroy(); });
+    function hideHero() { image.hidden = true; }
+    image.addEventListener('error', hideHero);
+    var heroMedia = w.MosaicMedia?.prepare(image, hero, {eager: true, priority: true});
     add(hero, 'span', 'mo-page-banner-label', 'Projects').setAttribute('aria-hidden', 'true');
     var body = add(section, 'div', 'mo-page-body');
     var intro = add(body, 'header', 'mo-page-intro');
     add(intro, 'p', 'mo-eyebrow', 'From plans to progress');
     add(intro, 'h1', '', 'Projects');
     add(intro, 'p', 'mo-lead', 'A shared view of what we’re delivering.');
-    add(intro, 'p', '', 'Explore programme priorities, track capabilities across delivery waves and keep the team’s progress up to date.');
-    var card = add(body, 'a', 'mo-project-card');
-    card.href = w.MosaicConfig.page(config, 'heatmap');
-    var picture = add(card, 'span', 'mo-project-symbol'); picture.setAttribute('aria-hidden', 'true');
-    for (var i = 0; i < 9; i++) add(picture, 'span');
-    var copy = add(card, 'div', 'mo-project-copy');
-    add(copy, 'p', 'mo-eyebrow', 'Token Capable GC Booking Office');
-    add(copy, 'h2', '', 'Delivery heatmap');
-    add(copy, 'p', '', 'See scope and progress by capability, application and delivery wave. Expand an area for detail or edit the shared baseline with your team.');
-    var action = add(copy, 'span', 'mo-project-action', 'Open heatmap');
-    var arrow = add(action, 'span', '', '→'); arrow.setAttribute('aria-hidden', 'true');
-    return {ready: Promise.resolve({status: 'ready'}), destroy: function () {cleanups.splice(0).forEach(function (fn) { fn(); }); section.remove();}};
+    add(intro, 'p', '', 'Explore our projects, follow delivery progress and find the detail your team needs.');
+    var status = add(body, 'p', 'mo-project-status');
+    status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+    var grid = add(body, 'ul', 'mo-project-grid'); grid.setAttribute('aria-label', 'Project pages');
+    var message = add(body, 'div', 'mo-project-message'); message.hidden = true;
+    function abort() { controller.abort(); settle('cancelled'); }
+    if (options.signal) {
+      if (options.signal.aborted) abort();
+      else options.signal.addEventListener('abort', abort, {once: true});
+    }
+    function clearCards() { mediaHandles.splice(0).forEach(function (handle) { handle.destroy(); }); grid.replaceChildren(); rows = []; }
+    function count(suffix) { return rows.length + (rows.length === 1 ? ' page' : ' pages') + (suffix || ''); }
+    function validated(page) {
+      if (!page || !/^[1-9]\d*$/.test(String(page.id || '')) || typeof page.title !== 'string' || !page.title.trim()) throw Error('Confluence returned an invalid project page.');
+      var url;
+      try { url = new URL(page.url, w.location.href); } catch (_) { throw Error('Confluence returned an invalid project link.'); }
+      if (url.origin !== w.location.origin || url.username || url.password || url.pathname !== config.contextPath + '/pages/viewpage.action' || url.searchParams.get('pageId') !== String(page.id)) throw Error('Confluence returned an invalid project link.');
+      return page;
+    }
+    function card(page, index) {
+      var item = add(grid, 'li', 'mo-project-grid-item'), link = add(item, 'a', 'mo-project-card');
+      link.href = config.contextPath + '/pages/viewpage.action?pageId=' + encodeURIComponent(page.id);
+      link.dataset.pageId = String(page.id);
+      var cover = page.cover && w.MosaicArticleCover?.safeURL(page.cover.src, {contextPath: config.contextPath, location: w.location, pageId: page.id});
+      if (cover) {
+        var media = add(link, 'div', 'mo-project-card-media'), photo = add(media, 'img');
+        photo.src = cover; photo.alt = typeof page.cover.alt === 'string' ? page.cover.alt : '';
+        photo.width = 800; photo.height = 450; photo.loading = index < 3 ? 'eager' : 'lazy'; photo.decoding = 'async';
+        function hideCover() { media.hidden = true; }
+        photo.addEventListener('error', hideCover, {once: true});
+        var handle = w.MosaicMedia?.prepare(photo, media, {eager: index < 3, priority: index === 0, hideOnError: true});
+        mediaHandles.push({destroy: function () { photo.removeEventListener('error', hideCover); handle?.destroy(); }});
+      }
+      var copy = add(link, 'div', 'mo-project-copy');
+      add(copy, 'h2', '', page.title);
+      if (typeof page.excerpt === 'string' && page.excerpt.trim()) add(copy, 'p', 'mo-project-summary', page.excerpt);
+      var stamp = new Date(page.updated);
+      if (page.updated && !isNaN(stamp)) {
+        var date = add(copy, 'time', 'mo-project-date', 'Updated ' + stamp.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}));
+        date.dateTime = stamp.toISOString();
+      }
+      var action = add(copy, 'span', 'mo-project-action', 'Open page');
+      add(action, 'span', '', '→').setAttribute('aria-hidden', 'true');
+    }
+    async function load() {
+      if (dead || busy || controller.signal.aborted) return;
+      busy = true; clearCards(); message.hidden = true; message.replaceChildren();
+      grid.setAttribute('aria-busy', 'true'); status.textContent = 'Loading project pages…';
+      var seen = new Set(), start = 0;
+      try {
+        if (!api || typeof api.children !== 'function') throw Error('The project pages could not connect to Confluence. Refresh this page and try again.');
+        for (var request = 0; request < 100; request++) {
+          var result = await api.children(config.pages.projects, {start: start, limit: 100, signal: controller.signal});
+          if (dead || controller.signal.aborted) { settle('cancelled'); return; }
+          if (!result || !Array.isArray(result.results) || result.results.length > 100 || result.start !== start || typeof result.hasMore !== 'boolean') throw Error('Confluence returned an invalid project collection.');
+          if (result.hasMore && (!Number.isInteger(result.nextStart) || result.nextStart <= start || result.nextStart > start + 100)) throw Error('The project list changed while loading. Try again to read the current pages.');
+          var batchIds = new Set();
+          result.results.forEach(function (page) {
+            validated(page);
+            var id = String(page.id);
+            if (seen.has(id) || batchIds.has(id)) throw Error('The project list changed while loading. Try again to read the current pages.');
+            batchIds.add(id);
+          });
+          result.results.forEach(function (page) { seen.add(String(page.id)); card(page, rows.length); rows.push(page); });
+          status.textContent = count(result.hasMore ? ' loaded · loading more…' : '');
+          if (rows.length) settle('ready');
+          if (!result.hasMore) {
+            if (!rows.length) {
+              message.hidden = false; message.setAttribute('role', 'status');
+              add(message, 'h2', '', 'No project pages yet');
+              add(message, 'p', '', 'Pages added directly under Projects will appear here.');
+            }
+            settle('ready'); return;
+          }
+          start = result.nextStart;
+        }
+        throw Error('This project collection is too large to load completely. Use the native page tree to browse the remaining pages.');
+      } catch (error) {
+        if (dead || controller.signal.aborted) { settle('cancelled'); return; }
+        status.textContent = rows.length ? count(' loaded · collection incomplete') : '';
+        message.hidden = false; message.replaceChildren(); message.setAttribute('role', 'alert');
+        add(message, 'p', '', error.message || 'Project pages could not be loaded.');
+        var retry = add(message, 'button', 'mo-button mo-button-secondary', 'Try again'); retry.type = 'button'; retry.addEventListener('click', load);
+        settle('error');
+      } finally { busy = false; if (!dead) grid.removeAttribute('aria-busy'); }
+    }
+    load();
+    return {ready: ready, destroy: function () {
+      if (dead) return;
+      dead = true; abort(); image.removeEventListener('error', hideHero); heroMedia?.destroy(); clearCards();
+      if (options.signal) options.signal.removeEventListener('abort', abort);
+      section.remove();
+    }};
   }
   w.MosaicProjects = Object.freeze({mount: mount});
 })(window);
@@ -2901,7 +2985,7 @@
       editor=instance;
     }catch(e){if(token===generation)errors(root,e,function(){writing(token,r);});}
   }
-  function projects(){root.replaceChildren();var component=w.MosaicProjects.mount(root,{config:cfg});cleanup.push(function(){component.destroy();});return component.ready;}
+  function projects(){root.replaceChildren();var component=w.MosaicProjects.mount(root,{config:cfg,api:api,signal:controller.signal});cleanup.push(function(){component.destroy();});return component.ready;}
   function heatmap(){root.replaceChildren();var component=w.MosaicHeatmapLoader.mount(root,{config:cfg,signal:controller.signal});heatmapComponent=component;cleanup.push(function(){if(heatmapComponent===component)heatmapComponent=null;component.destroy();});return component.ready;}
   function team(){root.innerHTML='<div data-mosaic-team></div>';var component=w.MosaicTeamLoader.mount(root.querySelector('[data-mosaic-team]'),cfg);cleanup.push(function(){component.destroy();});return component.ready;}
   function render(event){

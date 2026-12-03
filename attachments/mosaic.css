@@ -376,21 +376,27 @@ body[data-mosaic-host="active"]:not(:has([data-mosaic-root])) :is(#main-content.
 @keyframes mo-choice-enter{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.mo-choice-popover{animation:none}}@media print{.mo-choice-popover{display:none!important}}
 
 /* Projects shares the established media-first Mosaic page shell. */
-#mosaic .mo-project-card{display:flex;align-items:flex-start;gap:28px;width:100%;max-width:860px;margin:0 auto;padding:32px;border:1px solid var(--mo-line);border-radius:24px;background:var(--mo-surface);color:var(--mo-ink);text-decoration:none!important;transition:border-color .18s,box-shadow .18s,background .18s}
+#mosaic .mo-project-status{margin:0 0 16px;color:var(--mo-muted);font-size:12px;line-height:1.5;min-height:18px}
+#mosaic .mo-project-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;list-style:none;padding:0;margin:0;align-items:stretch}
+#mosaic .mo-project-grid-item{min-width:0;margin:0;padding:0;display:flex}
+#mosaic .mo-project-card{display:flex;flex-direction:column;min-width:0;width:100%;min-height:240px;border:1px solid var(--mo-line);border-radius:18px;background:var(--mo-surface);color:var(--mo-ink);text-decoration:none!important;overflow:hidden;transition:border-color .18s,box-shadow .18s,background .18s}
 #mosaic .mo-project-card:hover,#mosaic .mo-project-card:focus-visible{border-color:var(--mo-blue);background:var(--mo-soft);box-shadow:0 6px 24px #10152f0a}
 #mosaic .mo-project-card:focus-visible{outline:2px solid var(--mo-blue);outline-offset:4px}
-#mosaic .mo-project-copy{min-width:0}
-#mosaic .mo-project-copy .mo-eyebrow{font-size:11px;letter-spacing:.1em;margin:0 0 12px}
-#mosaic .mo-project-copy h2{font-size:clamp(25px,2.1vw,32px);line-height:1.2;margin:0 0 12px}
-#mosaic .mo-project-copy>p:not(.mo-eyebrow){font-size:16px;line-height:1.6;color:var(--mo-muted);margin:0 0 22px;max-width:650px}
-#mosaic .mo-project-action{display:inline-flex;align-items:center;gap:14px;color:var(--mo-blue);font-size:14px;font-weight:600}
-#mosaic .mo-project-action>span{font-size:23px;line-height:1;transition:transform .18s}
+#mosaic .mo-project-card-media{position:relative;aspect-ratio:16/9;overflow:hidden;background:var(--mo-soft);flex:none}
+#mosaic .mo-project-card-media img{width:100%;height:100%;object-fit:cover;display:block}
+#mosaic .mo-project-copy{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;padding:26px}
+#mosaic .mo-project-copy h2{font-size:clamp(21px,1.8vw,27px);line-height:1.25;margin:0 0 12px;overflow-wrap:anywhere}
+#mosaic .mo-project-summary{font-size:14px;line-height:1.6;color:var(--mo-muted);margin:0 0 18px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#mosaic .mo-project-date{display:block;color:var(--mo-muted);font-size:11px;line-height:1.5;margin:0 0 18px}
+#mosaic .mo-project-action{display:inline-flex;align-items:center;gap:12px;color:var(--mo-blue);font-size:13px;font-weight:600;margin-top:auto;padding-top:8px}
+#mosaic .mo-project-action>span{font-size:21px;line-height:1;transition:transform .18s}
 #mosaic .mo-project-card:hover .mo-project-action>span{transform:translateX(4px)}
-#mosaic .mo-project-symbol{flex:none;display:grid;grid-template-columns:repeat(3,12px);gap:5px;padding:18px;border:1px solid var(--mo-line);border-radius:16px;background:var(--mo-soft)}
-#mosaic .mo-project-symbol>span{height:12px;border-radius:3px;background:#a5c5f6}
-#mosaic .mo-project-symbol>span:nth-child(3n){background:#b3dac0}
-#mosaic .mo-project-symbol>span:nth-child(4n){background:#ead2a4}
-@media(max-width:600px){#mosaic .mo-project-card{gap:20px;padding:24px;flex-direction:column}#mosaic .mo-project-symbol{padding:14px}}
+#mosaic .mo-project-message{padding:28px;border:1px solid var(--mo-line);border-radius:18px;background:var(--mo-soft);color:var(--mo-muted);text-align:center;margin-top:20px}
+#mosaic .mo-project-message h2{font-size:24px;color:var(--mo-ink);margin:0 0 10px}
+#mosaic .mo-project-message p{margin:0 auto 16px;max-width:620px;line-height:1.6}
+#mosaic .mo-project-message p:last-child{margin-bottom:0}
+@media(max-width:1050px){#mosaic .mo-project-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){#mosaic .mo-project-grid{grid-template-columns:minmax(0,1fr);gap:16px}#mosaic .mo-project-copy{padding:24px}#mosaic .mo-project-card{min-height:220px}}
 @media(prefers-reduced-motion:reduce){#mosaic .mo-project-card,#mosaic .mo-project-action>span{transition:none}#mosaic .mo-project-card:hover .mo-project-action>span{transform:none}}
 
 /* Mosaic bookmark library and its owned Add link dialog. */

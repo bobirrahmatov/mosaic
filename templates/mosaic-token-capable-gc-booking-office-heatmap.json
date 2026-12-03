@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "_comment": "Project: Token Capable GC Booking Office. Save this file as mosaic-token-capable-gc-booking-office-heatmap.json and use Heatmap > Import data; the app saves the shared Confluence attachment as mosaic-heatmap.json. SAMPLE DATA ONLY: replace the example rows, statuses and dates with your own before importing. Status mapping for w1, w2 and w3: \"\" = Not in scope; \"X\" = Confirmed; \"LIVE\" = Delivered; \"DEP\" = PI22 scope; \"?\" = Parked for Day 1; \"P2\" = Parked for Day 2. Waves: w1 = Wave 1 FoP (PI-22); w2 = Wave 2 VP (PI-23); w3 = Wave 3+ (PI-24). Each row is one L3 item; matching l1/l2 names group items under the same capability. Dates are optional YYYY-MM-DD values. The importer ignores this comment field.",
+  "_comment": "Project: Token Capable GC Booking Office. After filling in your data, save this file as mosaic-heatmap.json and upload it to shared Confluence attachment page 3981001251, then reload the heatmap. SAMPLE DATA ONLY: replace the example rows, statuses and dates with your own before uploading. Status mapping for w1, w2 and w3: \"\" = Not in scope; \"X\" = Confirmed; \"LIVE\" = Delivered; \"DEP\" = PI22 scope; \"?\" = Parked for Day 1; \"P2\" = Parked for Day 2. Waves: w1 = Wave 1 FoP (PI-22); w2 = Wave 2 VP (PI-23); w3 = Wave 3+ (PI-24). Each row is one L3 item; matching l1/l2 names group items under the same capability. Dates are optional YYYY-MM-DD values. The JSON loader ignores this comment field.",
   "rows": [
     {
       "l1": "Example - Foundational",
