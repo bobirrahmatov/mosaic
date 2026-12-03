@@ -1,0 +1,26 @@
+// Status mapping for w1, w2, and w3:
+// ""     = Not in scope
+// "X"    = Confirmed
+// "LIVE" = Delivered
+// "DEP"  = PI22 scope
+// "?"    = Parked for Day 1
+// "P2"   = Parked for Day 2
+//
+// Before importing into Heatmap, remove these comment lines and save as .json.
+{
+  "schemaVersion": 1,
+  "rows": [
+    {
+      "l1": "YOUR SECTION",
+      "l2": "YOUR CAPABILITY",
+      "l3": "YOUR ITEM",
+      "apps": [],
+      "w1": "",
+      "w2": "",
+      "w3": "",
+      "info": "",
+      "startDate": "",
+      "endDate": ""
+    }
+  ]
+}
