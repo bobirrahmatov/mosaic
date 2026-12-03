@@ -141,8 +141,10 @@
       record(raw, 'Heatmap');
       if (raw.schemaVersion !== 1) invalid('Unsupported heatmap schema version.');
       Object.keys(raw).forEach(function (key) {
-        if (key !== 'schemaVersion' && key !== 'rows') invalid('Unsupported heatmap document field: ' + key.slice(0, 80) + '.');
+        if (key !== 'schemaVersion' && key !== 'rows' && key !== '_comment') invalid('Unsupported heatmap document field: ' + key.slice(0, 80) + '.');
       });
+      // JSON template guidance is import-only; it must not affect row IDs or saved data.
+      if (raw._comment !== undefined) text(raw._comment, 'Heatmap comment', limits.info, false);
       rows = raw.rows;
     }
     if (!Array.isArray(rows)) invalid('Heatmap rows must be an array.');

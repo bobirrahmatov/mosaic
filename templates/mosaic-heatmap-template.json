@@ -1,15 +1,40 @@
 {
   "schemaVersion": 1,
+  "_comment": "SAMPLE DATA ONLY: replace the example rows, statuses and dates with your own before importing. Status mapping for w1, w2 and w3: \"\" = Not in scope; \"X\" = Confirmed; \"LIVE\" = Delivered; \"DEP\" = PI22 scope; \"?\" = Parked for Day 1; \"P2\" = Parked for Day 2. Waves: w1 = Wave 1 FoP (PI-22); w2 = Wave 2 VP (PI-23); w3 = Wave 3+ (PI-24). Each row is one L3 item; matching l1/l2 names group items under the same capability. Dates are optional YYYY-MM-DD values. The importer ignores this comment field.",
   "rows": [
     {
-      "l1": "YOUR SECTION",
-      "l2": "YOUR CAPABILITY",
-      "l3": "YOUR ITEM",
-      "apps": [],
-      "w1": "",
-      "w2": "",
+      "l1": "Example - Foundational",
+      "l2": "Example - Booking offices",
+      "l3": "Example - Booking office configuration",
+      "apps": ["SFE"],
+      "w1": "LIVE",
+      "w2": "X",
       "w3": "",
-      "info": "",
+      "info": "Sample only: replace with your team's item and notes.",
+      "startDate": "2026-07-01",
+      "endDate": "2026-07-10"
+    },
+    {
+      "l1": "Example - Foundational",
+      "l2": "Example - Booking offices",
+      "l3": "Example - Booking office routing",
+      "apps": ["CSL", "SFE"],
+      "w1": "DEP",
+      "w2": "?",
+      "w3": "P2",
+      "info": "Sample only: this second item shares the same L1 and L2 as the first.",
+      "startDate": "2026-07-13",
+      "endDate": "2026-07-24"
+    },
+    {
+      "l1": "Example - Reference data",
+      "l2": "Example - Holiday master",
+      "l3": "Example - Holiday calendar integration",
+      "apps": ["CSL", "CDU"],
+      "w1": "X",
+      "w2": "LIVE",
+      "w3": "",
+      "info": "Sample only: dates are blank because this item has no schedule yet.",
       "startDate": "",
       "endDate": ""
     }
