@@ -511,6 +511,28 @@
         throw fault('The configured attachment page is outside Mosaic.', 'INVALID_SCOPE');
       }
     }
+    async function access(options) {
+      // Only the authenticated DC username identifies an editor. Display names,
+      // email, user keys and host DOM metadata are not authorization evidence.
+      // The reference integration also uses the SOEID@cedt.com username form.
+      // This UI/save-path guard supplements native permissions; it cannot
+      // restrict direct REST or attachment uploads outside this application.
+      var user = await request(context + '/rest/api/user/current', {signal: options?.signal});
+      if (!user || Array.isArray(user) || user.type !== 'known' || typeof user.username !== 'string' || !user.username) {
+        return {canEdit: false, reason: 'unverified'};
+      }
+      var allowed = ['BR47249', 'JC85391', 'BR47249@CEDT.COM', 'JC85391@CEDT.COM'].includes(user.username.toUpperCase());
+      return {canEdit: allowed, reason: allowed ? 'allowed' : 'restricted'};
+    }
+    async function requireEditor(signal) {
+      var result;
+      try { result = await access({signal: signal}); }
+      catch (error) {
+        if (error.code === 'ABORTED') throw error;
+        throw fault('Your editing access could not be verified. Reload to check your signed-in account; your draft has not been saved.', 'EDITOR_ACCESS_UNAVAILABLE');
+      }
+      if (!result.canEdit) throw fault('Heatmap editing is available only to BR47249 and JC85391. Your draft has not been saved.', 'EDITOR_FORBIDDEN');
+    }
     async function attachment(signal) {
       var response = await request(base + '/child/attachment?' + new URLSearchParams({filename: FILE, expand: 'container,version', limit: 2}), {signal: signal});
       if (!Array.isArray(response?.results) || response.results.length > 1 || response._links?.next) throw fault('The heatmap attachment could not be uniquely identified.', 'INVALID_RESPONSE');
@@ -625,6 +647,9 @@
         var expected = revision(baseRevision), normalized = normalize(document, 'INVALID_INPUT');
         var serialized = serialize(normalized), hash = await fingerprint(serialized);
         cancelled(signal);
+        // Never reuse an earlier positive UI check, including on save retries.
+        // Denied or unverifiable accounts must not even acquire the coordinator.
+        await requireEditor(signal);
         await verify(signal);
         var acquired = await acquire(hash, signal);
         if (acquired.recovered) return acquired.recovered;
@@ -666,7 +691,7 @@
         busy = false;
       }
     }
-    return Object.freeze({load: load, save: save});
+    return Object.freeze({load: load, save: save, access: access});
   }
   var api = Object.freeze({create: create});
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -856,20 +881,21 @@
   'use strict';
   if (window.MosaicHeatmapViews) return;
   const instances = new WeakMap();
+  let detailSequence = 0;
   const tones = {'': 'none', X: 'confirmed', LIVE: 'live', DEP: 'mixed', '?': 'parked', P2: 'parked2'};
   const DAY = 86400000;
   function mount(target, options) {
     options = options || {};
     if (!target || target.nodeType !== 1) throw Error('A heatmap view container is required.');
-    const mode = options.mode;
+    const mode = options.mode, canEdit = options.canEdit === true;
     if (!['gantt', 'swimlanes'].includes(mode)) throw Error('Choose a supported heatmap view.');
     const model = options.model || window.MosaicHeatmapModel;
     if (!model?.waves || !model?.statuses || mode === 'gantt' && typeof model.schedule !== 'function') throw Error('The heatmap view model is unavailable.');
-    if (mode === 'swimlanes' && !window.MosaicPopover?.mount) throw Error('Heatmap status choices are unavailable.');
+    if (canEdit && mode === 'swimlanes' && !window.MosaicPopover?.mount) throw Error('Heatmap status choices are unavailable.');
     instances.get(target)?.destroy();
     const document = target.ownerDocument, choices = [], events = [], actions = [], statusTriggers = new Map();
     let groups = options.groups || [], disabled = !!options.disabled, alive = true, epoch = 0, zoom = 1;
-    let wrap, timeline, minus, plus, fit, zoomLabel, observer, labelWidth = 250, basePlot = 700;
+    let wrap, timeline, minus, plus, fit, zoomLabel, observer, detail, labelWidth = 250, basePlot = 700;
     const root = document.createElement('section'); root.className = 'mhv-root mhv-' + mode; root.setAttribute('aria-label', mode === 'gantt' ? 'Delivery timeline' : 'Delivery swimlanes'); target.append(root);
     const el = (parent, tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; parent.append(node); return node; };
     function listen(node, type, fn) { node.addEventListener(type, fn); events.push(() => node.removeEventListener(type, fn)); }
@@ -878,8 +904,37 @@
       const current = epoch; listen(node, 'click', () => { if (alive && epoch === current && !node.disabled) callback(); }); return node;
     }
     function edit(parent, row, label, className) {
+      if (!canEdit) return null;
       const node = button(parent, label, label + ': ' + (row.l3 || 'Untitled item'), 'edit-dates', () => { if (!disabled) options.onEdit?.(row.id); });
       node.classList.add(className || 'mhv-edit'); node.dataset.rowId = row.id; node.disabled = disabled || typeof options.onEdit !== 'function'; actions.push(node); return node;
+    }
+    function closeDetail(restore = true) {
+      if (!detail) return;
+      const previous = detail; detail = null;
+      previous.removeFocusGuard(); previous.layer.remove();
+      previous.inert.forEach(([node, value]) => { if (value === null) node.removeAttribute('inert'); else node.setAttribute('inert', value); });
+      document.body.style.overflow = previous.overflow;
+      if (restore && previous.trigger?.isConnected) previous.trigger.focus({preventScroll: true});
+    }
+    function showDetail(row) {
+      if (!alive || canEdit || detail || document.querySelector('.mh-dialog-layer')) return;
+      const trigger = document.activeElement, layer = el(document.body, 'div', 'mh-dialog-layer mhv-detail-layer'); layer.dataset.mosaicOwned = '';
+      const panel = el(layer, 'section', 'mh-dialog mhv-detail'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.tabIndex = -1;
+      const title = el(panel, 'h2', '', 'Item details'); title.id = 'mhv-detail-' + (++detailSequence); panel.setAttribute('aria-labelledby', title.id);
+      const list = el(panel, 'dl', 'mhv-detail-fields');
+      const values = [['L3 item', row.l3 || 'Untitled item'], ['Section', row.l1], ['Capability', row.l2], ['Applications', row.apps?.join(', ') || 'None assigned'], ['Notes', row.info || 'No notes'], ['Delivery dates', dates(row) || 'Not scheduled']];
+      model.waves.forEach(wave => values.push([wave.label + ' · ' + wave.subtitle, model.statuses.find(status => status.code === row[wave.key])?.label || 'Not in scope']));
+      values.forEach(([label, value]) => { el(list, 'dt', '', label); el(list, 'dd', '', value || '—'); });
+      const controls = el(panel, 'div', 'mh-dialog-actions'), close = el(controls, 'button', 'mh-button', 'Close'); close.type = 'button';
+      const inert = [], overflow = document.body.style.overflow;
+      Array.from(document.body.children).forEach(node => { if (node !== layer && !['SCRIPT', 'STYLE', 'LINK'].includes(node.tagName)) { inert.push([node, node.getAttribute('inert')]); node.setAttribute('inert', ''); } });
+      const focusGuard = event => { if (detail && !panel.contains(event.target)) close.focus({preventScroll: true}); };
+      document.addEventListener('focusin', focusGuard);
+      detail = {layer, trigger, inert, overflow, removeFocusGuard: () => document.removeEventListener('focusin', focusGuard)}; document.body.style.overflow = 'hidden';
+      close.addEventListener('click', () => closeDetail());
+      layer.addEventListener('click', event => { if (event.target === layer) closeDetail(); });
+      layer.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); closeDetail(); } else if (event.key === 'Tab') { event.preventDefault(); close.focus(); } });
+      close.focus({preventScroll: true});
     }
     function dates(row) {
       if (row.startDate && row.endDate) return row.startDate + ' → ' + row.endDate;
@@ -893,7 +948,7 @@
       const result = new Map(); groups.forEach(group => { if (!result.has(group.l1)) result.set(group.l1, []); result.get(group.l1).push(group); }); return result;
     }
     function clear() {
-      epoch++; choices.splice(0).forEach(choice => choice.destroy()); events.splice(0).forEach(remove => remove()); actions.length = 0; statusTriggers.clear(); root.replaceChildren(); wrap = timeline = minus = plus = fit = zoomLabel = null;
+      closeDetail(false); epoch++; choices.splice(0).forEach(choice => choice.destroy()); events.splice(0).forEach(remove => remove()); actions.length = 0; statusTriggers.clear(); root.replaceChildren(); wrap = timeline = minus = plus = fit = zoomLabel = null;
     }
     function empty(title, detail) { const message = el(root, 'div', 'mhv-empty'); el(message, 'strong', '', title); el(message, 'p', '', detail); }
     function geometry() {
@@ -912,9 +967,9 @@
     function pending(items, partial) {
       if (!items.length) return;
       const block = el(root, 'section', 'mhv-pending'); const heading = el(block, 'div', 'mhv-pending-heading');
-      el(heading, 'h3', '', partial ? 'Complete the date range' : 'Ready to schedule');
+      el(heading, 'h3', '', partial ? (canEdit ? 'Complete the date range' : 'Incomplete date ranges') : (canEdit ? 'Ready to schedule' : 'Unscheduled items'));
       el(heading, 'span', 'mhv-count', String(items.length));
-      el(block, 'p', 'mhv-hint', partial ? 'Add the missing date to include these items on the timeline.' : 'These items have no dates yet. Add a start and end date when the plan is known.');
+      el(block, 'p', 'mhv-hint', canEdit ? (partial ? 'Add the missing date to include these items on the timeline.' : 'These items have no dates yet. Add a start and end date when the plan is known.') : (partial ? 'These items need a complete date range before they appear on the timeline.' : 'These items do not have delivery dates yet.'));
       const list = el(block, 'ul', 'mhv-pending-list');
       items.forEach(item => { const row = item.row; const li = el(list, 'li', 'mhv-pending-row'); li.dataset.rowId = row.id; const copy = el(li, 'div', 'mhv-pending-copy'); el(copy, 'strong', '', row.l3 || 'Untitled item'); el(copy, 'span', 'mhv-caption', item.l1 + ' · ' + item.l2); if (partial) el(copy, 'span', 'mhv-date', dates(row)); edit(li, row, partial ? 'Complete dates' : 'Add dates'); });
     }
@@ -929,7 +984,7 @@
         zoomLabel = el(controls, 'output', 'mhv-zoom', '100%'); zoomLabel.setAttribute('aria-label', 'Timeline zoom level');
         plus = button(controls, '+', 'Zoom in timeline', 'zoom-in', () => setZoom(zoom + .25));
         fit = button(controls, 'Fit', 'Fit timeline', 'fit', () => { zoom = 1; geometry(); wrap.scrollLeft = 0; });
-        const description = el(root, 'p', 'mhv-chart-caption', dayLabel(schedule.range.startDay, true) + ' – ' + dayLabel(schedule.range.endDay, true) + ' · Select an item to edit its dates.');
+        const description = el(root, 'p', 'mhv-chart-caption', dayLabel(schedule.range.startDay, true) + ' – ' + dayLabel(schedule.range.endDay, true) + (canEdit ? ' · Select an item to edit its dates.' : ' · Authored delivery dates.'));
         description.dataset.scheduleRange = '';
         wrap = el(root, 'div', 'mhv-timeline-wrap'); wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'Scheduled delivery items. Scroll horizontally or use left and right arrow keys. Plus and minus zoom; zero fits.');
         timeline = el(wrap, 'div', 'mhv-timeline');
@@ -951,26 +1006,32 @@
             group.rows.forEach(row => {
               const item = bars.get(row.id); if (!item) return;
               const line = el(timeline, 'div', 'mhv-gantt-row'); line.dataset.rowId = row.id;
-              const label = el(line, 'div', 'mhv-row-label'); const labelButton = edit(label, row, row.l3 || 'Untitled item', 'mhv-item-link'); labelButton.setAttribute('aria-label', 'Edit dates for ' + (row.l3 || 'Untitled item')); labelButton.dataset.action = 'edit-item';
+              const label = el(line, 'div', 'mhv-row-label');
+              if (canEdit) { const labelButton = edit(label, row, row.l3 || 'Untitled item', 'mhv-item-link'); labelButton.setAttribute('aria-label', 'Edit dates for ' + (row.l3 || 'Untitled item')); labelButton.dataset.action = 'edit-item'; }
+              else el(label, 'span', 'mhv-item-label', row.l3 || 'Untitled item');
               el(label, 'span', 'mhv-row-dates', dayLabel(item.startDay, false) + ' – ' + dayLabel(item.endDay, false));
               const lane = el(line, 'div', 'mhv-gantt-lane');
-              const bar = edit(lane, row, '', 'mhv-bar'); el(bar, 'span', 'mhv-bar-caption', String(item.durationDays) + (item.durationDays === 1 ? ' day' : ' days'));
-              bar.dataset.startDate = item.startDate; bar.dataset.endDate = item.endDate; bar.dataset.action = 'edit-schedule';
+              const bar = canEdit ? edit(lane, row, '', 'mhv-bar') : el(lane, 'div', 'mhv-bar mhv-bar-readonly'); bar.dataset.rowId = row.id; el(bar, 'span', 'mhv-bar-caption', String(item.durationDays) + (item.durationDays === 1 ? ' day' : ' days'));
+              bar.dataset.startDate = item.startDate; bar.dataset.endDate = item.endDate; if (canEdit) bar.dataset.action = 'edit-schedule'; else bar.setAttribute('role', 'img');
               bar.style.left = ((item.startDay - range.startDay) / totalDays * 100) + '%'; bar.style.width = (item.durationDays / totalDays * 100) + '%';
-              const accessible = (row.l3 || 'Untitled item') + ': ' + dayLabel(item.startDay, true) + ' to ' + dayLabel(item.endDay, true) + ', ' + item.durationDays + (item.durationDays === 1 ? ' day' : ' days') + '. Edit dates'; bar.setAttribute('aria-label', accessible); bar.title = accessible;
+              const accessible = (row.l3 || 'Untitled item') + ': ' + dayLabel(item.startDay, true) + ' to ' + dayLabel(item.endDay, true) + ', ' + item.durationDays + (item.durationDays === 1 ? ' day' : ' days') + (canEdit ? '. Edit dates' : ''); bar.setAttribute('aria-label', accessible); bar.title = accessible;
             });
           });
         });
         listen(wrap, 'keydown', event => { if (event.target !== wrap || event.altKey || event.ctrlKey || event.metaKey) return; if (event.key === '+' || event.key === '=') { event.preventDefault(); setZoom(zoom + .25); } else if (event.key === '-') { event.preventDefault(); setZoom(zoom - .25); } else if (event.key === '0') { event.preventDefault(); fit.click(); } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); wrap.scrollLeft += event.key === 'ArrowLeft' ? -120 : 120; } });
         geometry();
-      } else empty('Your timeline starts with dates', 'Add a start and end date to an L3 item. Only items with a complete date range appear as timeline bars.');
+      } else empty(canEdit ? 'Your timeline starts with dates' : 'No scheduled items yet', canEdit ? 'Add a start and end date to an L3 item. Only items with a complete date range appear as timeline bars.' : 'Only items with a complete date range appear as timeline bars.');
       pending(schedule.partial, true); pending(schedule.unscheduled, false);
     }
     function statusChoice(parent, row, wave) {
       const cell = el(parent, 'div', 'mhv-wave'), label = el(cell, 'span', 'mhv-wave-label', wave.label); label.title = wave.subtitle;
       const host = el(cell, 'div', 'mhv-status mh-tone-' + (tones[row[wave.key]] || 'none')), current = epoch, key = row.id + '\u0000' + wave.key;
+      if (!canEdit) {
+        const status = model.statuses.find(status => status.code === row[wave.key]);
+        const badge = el(host, 'span', 'mhv-status-value', status?.label || 'Not in scope'); badge.title = (row.l3 || 'Untitled item') + ' · ' + wave.label + ': ' + badge.textContent; return;
+      }
       const choice = window.MosaicPopover.mount(host, {label: (row.l3 || 'Untitled item') + ' · ' + wave.label, value: row[wave.key], options: model.statuses.map(status => ({value: status.code, label: status.label})), onChange(value) {
-        if (!alive || current !== epoch || disabled) return;
+        if (!alive || current !== epoch || !canEdit || disabled) return;
         host.className = 'mhv-status mh-tone-' + (tones[value] || 'none'); options.onStatus?.(row.id, wave.key, value);
         if (alive && !disabled) statusTriggers.get(key)?.focus({preventScroll: true});
       }});
@@ -978,7 +1039,7 @@
     }
     function swimlanes() {
       const total = groups.reduce((sum, group) => sum + group.rows.length, 0), header = el(root, 'header', 'mhv-view-heading'), copy = el(header, 'div');
-      el(copy, 'h2', '', 'Delivery by section'); el(copy, 'p', 'mhv-hint', 'Update wave statuses directly, or open an item to edit its detail.');
+      el(copy, 'h2', '', 'Delivery by section'); el(copy, 'p', 'mhv-hint', canEdit ? 'Update wave statuses directly, or open an item to edit its detail.' : 'Delivery status and item details across each section.');
       el(header, 'span', 'mhv-count mhv-total', total + (total === 1 ? ' item' : ' items'));
       if (!total) { empty('No items in this view', 'Clear or adjust the filters to see your delivery swimlanes.'); return; }
       sections().forEach((items, section) => {
@@ -990,7 +1051,9 @@
           const cards = el(capability, 'div', 'mhv-cards');
           group.rows.forEach(row => {
             const card = el(cards, 'article', 'mhv-card'); card.dataset.rowId = row.id;
-            const cardTop = el(card, 'header', 'mhv-card-top'); const name = el(cardTop, 'h5', '', row.l3 || 'Untitled item'); name.title = name.textContent; const editButton = edit(cardTop, row, 'Edit'); editButton.dataset.action = 'edit-item';
+            const cardTop = el(card, 'header', 'mhv-card-top'); const name = el(cardTop, 'h5', '', row.l3 || 'Untitled item'); name.title = name.textContent;
+            if (canEdit) { const editButton = edit(cardTop, row, 'Edit'); editButton.dataset.action = 'edit-item'; }
+            else { const detailButton = button(cardTop, 'Details', 'View details: ' + name.textContent, 'view-details', () => showDetail(row)); detailButton.classList.add('mhv-details'); detailButton.dataset.rowId = row.id; }
             apps(card, row); if (row.info) el(card, 'p', 'mhv-note', row.info).title = row.info;
             const period = dates(row); if (period) el(card, 'p', 'mhv-card-dates', period).title = period;
             const waves = el(card, 'div', 'mhv-waves'); model.waves.forEach(wave => statusChoice(waves, row, wave));
@@ -998,7 +1061,7 @@
         });
       });
     }
-    function applyDisabled() { actions.forEach(node => { node.disabled = disabled || typeof options.onEdit !== 'function'; }); choices.forEach(choice => choice.setDisabled(disabled || typeof options.onStatus !== 'function')); root.setAttribute('aria-disabled', String(disabled)); }
+    function applyDisabled() { actions.forEach(node => { node.disabled = disabled || typeof options.onEdit !== 'function'; }); choices.forEach(choice => choice.setDisabled(disabled || typeof options.onStatus !== 'function')); root.setAttribute('aria-disabled', String(canEdit && disabled)); }
     function render() {
       const oldScroll = wrap?.scrollLeft || 0, focus = document.activeElement, focusId = root.contains(focus) ? focus.dataset.rowId : '', focusWave = focusId ? focus.dataset.wave : '', focusAction = focusId ? focus.dataset.action : '';
       clear(); if (mode === 'gantt') gantt(); else swimlanes(); applyDisabled(); if (wrap) wrap.scrollLeft = oldScroll;
@@ -1040,11 +1103,12 @@
     if (!model || !window.MosaicPopover || !window.MosaicHeatmapStore || !window.MosaicHeatmapAutosave || !window.MosaicHeatmapViews) throw Error('The delivery workspace did not initialize. Refresh this page to try again.');
     const store = options.store || window.MosaicHeatmapStore.create(options.config || {}), uid = 'mh-' + (++sequence);
     const removers = [], rowChoices = [], filterChoices = [], expanded = new Set(), groupViews = new Map(), rowViews = new Map();
-    let alive = true, loaded = false, auto, state, controller, operation = 0, modal, activeEdit, chart, view = 'heatmap';
-    let draft = {schemaVersion:1,rows:[]}, filters = {section:'',app:'',query:''}, readyResolve;
+    let alive = true, loaded = false, canEdit = false, accessReason = 'unverified', addArea, auto, state, controller, operation = 0, modal, activeEdit, chart, view = 'heatmap';
+    let draft = {schemaVersion:1,rows:[]}, filters = {section:'',app:'',query:''}, readyResolve, accessChecking = false;
+    const unfinished = [];
     const ready = new Promise(resolve => { readyResolve = resolve; });
     const settle = status => { if (readyResolve) { readyResolve({status}); readyResolve = null; } };
-    const locked = () => !loaded || ['conflict','uncertain'].includes(state?.phase);
+    const locked = () => !loaded || !canEdit || ['conflict','uncertain'].includes(state?.phase);
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
     const add = (parent, tag, cls, text) => { const n = el(tag,cls,text); parent.append(n); return n; };
     const listen = (node,type,fn,capture=false) => { node.addEventListener(type,fn,capture); removers.push(() => node.removeEventListener(type,fn,capture)); };
@@ -1052,7 +1116,7 @@
     const root=add(target,'section','mh-root'); root.setAttribute('aria-label','Mosaic delivery heatmap');
     const heading=add(root,'header','mh-heading'); add(heading,'p','mo-eyebrow','Mosaic projects'); add(heading,'h1','','Delivery heatmap');
     add(heading,'p','mh-subtitle','Token Capable GC Booking Office');
-    add(heading,'p','mh-intro','One shared plan. Explore capability scope, plan delivery dates and keep progress up to date.');
+    add(heading,'p','mh-intro','One shared plan. Explore capability scope, delivery dates and progress across every wave.');
     const statusLine=add(heading,'p','mh-save-status','Loading shared heatmap…'); statusLine.setAttribute('role','status');
     const feedback=add(root,'div','mh-feedback'); feedback.hidden=true; const feedbackText=add(feedback,'p'), feedbackActions=add(feedback,'div','mh-feedback-actions');
     const workspace=add(root,'div','mh-workspace'); workspace.hidden=true;
@@ -1069,7 +1133,7 @@
     const viewBar=add(workspace,'div','mh-view-bar'), tabs=add(viewBar,'div','mh-tabs'); tabs.setAttribute('role','tablist'); tabs.setAttribute('aria-label','Delivery views');
     const tabButtons = new Map();
     [['heatmap','Heatmap'],['gantt','Gantt'],['swimlanes','Swimlanes']].forEach(([key,label])=>{const b=button(tabs,label);b.className='mh-tab';b.id=uid+'-tab-'+key;b.setAttribute('role','tab');b.setAttribute('aria-controls',uid+'-view');b.addEventListener('click',()=>switchView(key));b.addEventListener('keydown',event=>{const keys=[...tabButtons.keys()],at=keys.indexOf(key);let next;if(event.key==='ArrowRight')next=keys[(at+1)%3];if(event.key==='ArrowLeft')next=keys[(at+2)%3];if(event.key==='Home')next=keys[0];if(event.key==='End')next=keys[2];if(next){event.preventDefault();switchView(next);tabButtons.get(view).focus();}});tabButtons.set(key,b);});
-    const topActions=add(viewBar,'div','mh-actions'); const addArea=button(topActions,'+ Add capability','add-area',true);addArea.classList.add('mh-mutation');
+    const topActions=add(viewBar,'div','mh-actions');
     const toolbar=add(workspace,'div','mh-toolbar'), filterBar=add(toolbar,'div','mh-filters');
     const sectionHost=add(filterBar,'div','mh-filter'),appHost=add(filterBar,'div','mh-filter'),searchWrap=add(filterBar,'div','mh-search');
     const queryLabel=add(searchWrap,'label','mo-sr','Search L2 capabilities');queryLabel.htmlFor=uid+'-query';
@@ -1083,16 +1147,43 @@
     const viewPanel=add(workspace,'div','mh-view-panel');viewPanel.id=uid+'-view';viewPanel.setAttribute('role','tabpanel');
     const tableArea=add(viewPanel,'div','mh-table-area'),empty=add(tableArea,'div','mh-empty');
     const scroll=add(tableArea,'div','mh-table-scroll');scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Capability heatmap. Scroll horizontally to compare delivery waves.');
-    const table=add(scroll,'table','mh-table');add(table,'caption','mo-sr','Capability scope with directly editable L3 items and delivery-wave statuses.');
+    const table=add(scroll,'table','mh-table');add(table,'caption','mo-sr','Capability scope, L3 items and delivery-wave statuses.');
     function tableStructure(table){const cols=add(table,'colgroup');['section','capability','apps','count','wave','wave','wave'].forEach(name=>add(cols,'col','mh-col-'+name));const head=add(table,'thead'),row=add(head,'tr');['L1 section','L2 capability / L3 item','Apps involved','L3 items'].forEach((label,i)=>{const cell=add(row,'th','',label);cell.rowSpan=2;cell.scope='col';cell.id=uid+'-column-'+i;});const programme=add(row,'th','mh-programme','tGC programme');programme.colSpan=3;programme.scope='colgroup';const waves=add(head,'tr');model.waves.forEach(wave=>{const cell=add(waves,'th');cell.scope='col';add(cell,'span','',wave.label);add(cell,'small','',wave.subtitle);cell.id=uid+'-column-'+wave.key;});}
     tableStructure(table);const tbody=add(table,'tbody'),chartHost=add(viewPanel,'div','mh-chart-host');chartHost.hidden=true;
-    add(workspace,'p','mh-table-hint','Click a field to edit it. Status selections and completed edits save automatically.');
+    const tableHint=add(workspace,'p','mh-table-hint');
     function setFeedback(message,error,actions){feedback.hidden=!message;feedbackText.textContent=message||'';feedback.setAttribute('role',error?'alert':'status');feedback.classList.toggle('mh-error',!!error);feedbackActions.replaceChildren();(actions||[]).forEach(([label,action])=>button(feedbackActions,label,action));}
     function inlineDirty(){return !!activeEdit&&activeEdit.input.value!==activeEdit.original;}
     function modalDirty(){return !!modal&&modal.values.some(([input,value])=>input.value!==value);}
-    function onSaveState(snapshot){if(!alive)return;state=snapshot;draft=snapshot.document;updateControls();if(snapshot.error){const actions=snapshot.phase==='conflict'?[['Export my changes','export'],['Reload shared version','reload']]:[[snapshot.phase==='uncertain'?'Check save':'Retry saving','retry-save'],['Export my changes','export']];const message=(snapshot.error.message||'Your change could not be saved.')+(snapshot.phase==='error'?' You can correct these changes. Choose Retry saving when ready.':'');setFeedback(message,true,actions);}else setFeedback('');}
+    function keepUnfinished(){
+      if(inlineDirty())unfinished.push({itemId:activeEdit.id,field:activeEdit.key,original:activeEdit.original,value:activeEdit.input.value});
+      if(modalDirty())unfinished.push({dialog:modal.panel.querySelector('h2').textContent,fields:modal.values.map(([input,original])=>({label:input.labels?.[0]?.textContent||input.id,original,value:input.value}))});
+    }
+    function onSaveState(snapshot){if(!alive)return;state=snapshot;draft=snapshot.document;const revoked=['EDITOR_FORBIDDEN','EDITOR_ACCESS_UNAVAILABLE'].includes(snapshot.error?.code);
+      if(revoked){keepUnfinished();canEdit=false;accessReason=snapshot.error.code==='EDITOR_FORBIDDEN'?'restricted':'unverified';activeEdit=null;closeModal();renderView();}
+      updateControls();
+      if(snapshot.error){
+        const actions=revoked?[['Export my changes','export'],['Check editing access','recheck-access']]:snapshot.phase==='conflict'?[['Export my changes','export'],['Reload shared version','reload']]:[[snapshot.phase==='uncertain'?'Check save':'Retry saving','retry-save'],['Export my changes','export']];
+        if(revoked&&snapshot.phase!=='uncertain')actions.push(['Reload shared version','reload']);
+        if(unfinished.length)actions.push(['Export unfinished text','export-unfinished']);
+        const message=(snapshot.error.message||'Your change could not be saved.')+(revoked?' This view is now read only. Your submitted changes are still available to export.':snapshot.phase==='error'?' You can correct these changes. Choose Retry saving when ready.':'')+(unfinished.length?' Your unfinished text is also kept locally; export it before reloading.':'');
+        setFeedback(message,true,actions);
+      }else if(unfinished.length)setFeedback('Unfinished text from the access interruption is kept locally. Export it before reloading.',false,[['Export unfinished text','export-unfinished']]);
+      else setFeedback('');
+    }
+    async function recheckAccess(){
+      if(!alive||canEdit||accessChecking||!auto||!['EDITOR_FORBIDDEN','EDITOR_ACCESS_UNAVAILABLE'].includes(state?.error?.code))return;
+      accessChecking=true;const token=operation;const control=feedbackActions.querySelector('[data-action=recheck-access]');if(control){control.disabled=true;control.textContent='Checking access…';}
+      try{
+        const access=await store.access({signal:controller.signal});if(!alive||token!==operation)return;
+        if(access?.canEdit!==true){onSaveState(state);return;}
+        canEdit=true;accessReason='allowed';renderView();auto.retry();
+      }catch(error){if(alive&&token===operation){canEdit=false;accessReason='unverified';onSaveState(state);}}
+      finally{accessChecking=false;}
+    }
     function updateControls(){const phase=state?.phase||'loading';root.setAttribute('aria-busy',String(!loaded));root.dataset.phase=phase;
-      statusLine.textContent=!loaded?'Loading shared heatmap…':phase==='saving'?'Saving changes…':phase==='uncertain'?'Save awaiting confirmation · changes protected':phase==='conflict'?'Saving paused · another editor made changes':phase==='error'?'Changes not saved · retry available':inlineDirty()?'Editing · saves when you finish':state?.revision?'All changes saved · version '+state.revision.version:'Ready · changes save automatically';
+      root.dataset.editable=String(canEdit);if(canEdit&&!addArea){addArea=button(topActions,'+ Add capability','add-area',true);addArea.classList.add('mh-mutation');}else if(!canEdit&&addArea){addArea.remove();addArea=null;}
+      tableHint.textContent=canEdit?'Click a field to edit it. Status selections and completed edits save automatically.':'Use the views and filters to explore the shared plan.';
+      statusLine.textContent=!loaded?'Loading shared heatmap…':!canEdit?'Read only'+(accessReason==='unverified'?' · editing access could not be verified':'')+(state?.dirty?' · unsaved changes available to export':state?.revision?' · version '+state.revision.version:''):phase==='saving'?'Saving changes…':phase==='uncertain'?'Save awaiting confirmation · changes protected':phase==='conflict'?'Saving paused · another editor made changes':phase==='error'?'Changes not saved · retry available':inlineDirty()?'Editing · saves when you finish':state?.revision?'All changes saved · version '+state.revision.version:'Ready · changes save automatically';
       statusLine.dataset.dirty=String(!!state?.dirty||inlineDirty());
       root.querySelectorAll('.mh-mutation').forEach(n=>{n.disabled=locked();});exportButton.disabled=!loaded;
       rowChoices.forEach(choice=>choice.setDisabled(locked()));if(activeEdit)activeEdit.input.readOnly=locked();
@@ -1112,8 +1203,8 @@
     function patchRow(id,changes){const next=clone(draft),row=next.rows.find(r=>r.id===id);if(!row)throw Error('This item is no longer available.');Object.assign(row,changes);submit(next);refreshFilters(true);updateRow(id);updateGroup(JSON.stringify([row.l1,row.l2]));if(chart)chart.update({groups:currentGroups(),disabled:locked()});}
     function fieldText(row,key){return key==='apps'?(row.apps.join(', ')||'Add apps'):key==='info'?(row.info||'Add a note'):row[key];}
     function fieldLabel(row,key){return (key==='l3'?'Edit name':key==='apps'?'Edit apps':'Edit notes')+' for '+row.l3;}
-    function drawField(host,id,key){const row=findRow(id);if(!row)return;let b=host.querySelector('button[data-field-button]');if(!b){host.replaceChildren();b=button(host,fieldText(row,key));b.addEventListener('click',()=>beginInline(host,id,key));}if(b.textContent!==fieldText(row,key))b.textContent=fieldText(row,key);b.className='mh-inline-value mh-mutation'+(key==='info'?' mh-inline-note':'');b.dataset.fieldButton=key;b.dataset.rowId=id;b.setAttribute('aria-label',fieldLabel(row,key));b.title=key==='apps'?row.apps.join(', '):row[key]||'';b.disabled=locked();}
-    function updateRow(id){const row=findRow(id),nodes=rowViews.get(id);if(!row||!nodes)return;Object.entries(nodes.fields).forEach(([key,host])=>{if(activeEdit?.host!==host)drawField(host,id,key);});nodes.dates.textContent=row.startDate||row.endDate?(row.startDate||'Start?')+' → '+(row.endDate||'End?'):'Add dates';nodes.dates.setAttribute('aria-label','Edit dates for '+row.l3);nodes.remove.setAttribute('aria-label','Remove '+row.l3);nodes.statuses.forEach(({wave,host,choice,options})=>{options.label=row.l3+' · '+wave.label;host.className='mh-status-choice mh-tone-'+tones[row[wave.key]];choice.setValue(row[wave.key]);});}
+    function drawField(host,id,key){const row=findRow(id);if(!row)return;if(!canEdit){host.replaceChildren();add(host,'span','mh-read-value'+(key==='info'?' mh-inline-note':''),key==='apps'?(row.apps.join(', ')||'—'):(row[key]||'—'));return;}let b=host.querySelector('button[data-field-button]');if(!b){host.replaceChildren();b=button(host,fieldText(row,key));b.addEventListener('click',()=>beginInline(host,id,key));}if(b.textContent!==fieldText(row,key))b.textContent=fieldText(row,key);b.className='mh-inline-value mh-mutation'+(key==='info'?' mh-inline-note':'');b.dataset.fieldButton=key;b.dataset.rowId=id;b.setAttribute('aria-label',fieldLabel(row,key));b.title=key==='apps'?row.apps.join(', '):row[key]||'';b.disabled=locked();}
+    function updateRow(id){const row=findRow(id),nodes=rowViews.get(id);if(!row||!nodes)return;Object.entries(nodes.fields).forEach(([key,host])=>{if(activeEdit?.host!==host)drawField(host,id,key);});const period=row.startDate&&row.endDate?row.startDate+' → '+row.endDate:row.startDate?'Starts '+row.startDate:row.endDate?'Ends '+row.endDate:'';nodes.dates.textContent=period||(canEdit?'Add dates':'No dates scheduled');if(canEdit){nodes.dates.setAttribute('aria-label','Edit dates for '+row.l3);nodes.remove?.setAttribute('aria-label','Remove '+row.l3);}nodes.statuses.forEach(({wave,host,choice,options})=>{options.label=row.l3+' · '+wave.label;host.className='mh-status-choice mh-tone-'+tones[row[wave.key]];choice.setValue(row[wave.key]);});}
     function beginInline(host,id,key){if(locked()||!finishInline())return;const row=findRow(id);if(!row)return;host.replaceChildren();const input=add(host,key==='info'?'textarea':'input','mh-input');if(key!=='info')input.type='text';else input.rows=3;input.value=key==='apps'?row.apps.join(', '):row[key];input.maxLength=key==='apps'?model.limits.apps*(model.limits.app+2):key==='info'?model.limits.info:model.limits.item;input.setAttribute('aria-label',key==='l3'?'L3 item name':key==='apps'?'Applications, separated by commas':'Item notes');
       const cancel=button(host,'Cancel');cancel.className='mh-inline-cancel';cancel.addEventListener('mousedown',e=>e.preventDefault());cancel.addEventListener('click',()=>finishInline(false,true));const error=add(host,'p','mh-field-error');error.id=uid+'-field-error';error.hidden=true;error.setAttribute('role','alert');
       activeEdit={host,id,key,input,original:input.value,error};input.addEventListener('input',updateControls);input.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();finishInline(false,true);}else if(event.key==='Enter'&&(key!=='info'||event.ctrlKey||event.metaKey)){event.preventDefault();finishInline(true,true);}});input.addEventListener('blur',event=>{if(!modal&&activeEdit?.input===input&&!host.contains(event.relatedTarget)&&!event.relatedTarget?.closest('[data-action=export],[data-action=reload],[data-action=retry-save]'))finishInline();});input.focus();if(key!=='info')input.select();
@@ -1123,15 +1214,29 @@
     }
     function setStatus(id,key,value){if(locked()||!finishInline()){updateRow(id);return;}try{patchRow(id,{[key]:value});}catch(error){setFeedback(error.message,true);updateRow(id);}}
     function renderTable(){rowChoices.splice(0).forEach(c=>c.destroy());groupViews.clear();rowViews.clear();tbody.replaceChildren();const groups=currentGroups();updateSummary(groups);empty.hidden=!!groups.length;scroll.hidden=!groups.length;
-      if(!groups.length){empty.replaceChildren();add(empty,'h2','',draft.rows.length?'No matching capabilities':'Build your shared plan');add(empty,'p','',draft.rows.length?'Try another section, app or capability name.':'Add a capability to get started.');if(draft.rows.length)button(empty,'Clear filters','reset');}
+      if(!groups.length){empty.replaceChildren();add(empty,'h2','',draft.rows.length?'No matching capabilities':canEdit?'Build your shared plan':'No capabilities yet');add(empty,'p','',draft.rows.length?'Try another section, app or capability name.':canEdit?'Add a capability to get started.':'The shared plan has no items to display.');if(draft.rows.length)button(empty,'Clear filters','reset');}
       [...new Set(groups.map(g=>g.l1))].forEach(section=>{const divider=add(tbody,'tr','mh-section-row'),label=add(divider,'th');label.colSpan=7;label.scope='rowgroup';add(label,'span','mh-section-label',section);
         groups.filter(g=>g.l1===section).forEach(group=>{const tr=add(tbody,'tr','mh-group-row');tr.dataset.group=group.key;add(tr,'td','mh-section-cell',group.l1);const name=add(tr,'th','mh-name-cell');name.scope='row';const open=expanded.has(group.key),toggle=button(name,group.l2);toggle.className='mh-group-toggle';toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-controls',uid+'-group-'+group.rows[0].id);const arrow=el('span','mh-chevron',open?'⌄':'›');arrow.setAttribute('aria-hidden','true');toggle.prepend(arrow);toggle.addEventListener('click',()=>{if(!finishInline())return;if(expanded.has(group.key))expanded.delete(group.key);else expanded.add(group.key);renderTable();groupViews.get(group.key)?.toggle.focus({preventScroll:true});});const apps=add(tr,'td','mh-apps');renderApps(apps,group.apps);const amount=add(tr,'td','mh-count-cell');add(amount,'span','mh-item-count',String(group.rows.length));const waves={};model.waves.forEach(w=>{const cell=add(tr,'td','mh-wave-cell');cell.setAttribute('headers',uid+'-column-'+w.key);badge(cell,group.waves[w.key]);waves[w.key]=cell;});groupViews.set(group.key,{apps,waves,toggle});
-          group.rows.forEach((row,index)=>{const line=add(tbody,'tr','mh-item-row');line.hidden=!open;line.dataset.rowId=row.id;if(!index)line.id=uid+'-group-'+row.id;const level=add(line,'td','mh-item-level');add(level,'span','','L3');const remove=button(level,'Remove');remove.className='mh-remove mh-mutation';remove.addEventListener('click',()=>removeItem(row.id));const content=add(line,'td','mh-item-content'),fields={l3:add(content,'div','mh-inline-field'),info:add(content,'div','mh-inline-field')};const dates=button(content,'Add dates');dates.className='mh-dates mh-mutation';dates.addEventListener('click',()=>editItem(row.id));const appCell=add(line,'td','mh-apps');fields.apps=add(appCell,'div','mh-inline-field');add(line,'td','mh-count-cell','—');const statuses=[];model.waves.forEach(w=>{const cell=add(line,'td','mh-wave-cell');cell.setAttribute('headers',uid+'-column-'+w.key);const host=add(cell,'div','mh-status-choice mh-tone-'+tones[row[w.key]]),options={label:row.l3+' · '+w.label,value:row[w.key],options:model.statuses.map(s=>({value:s.code,label:s.label})),onChange(value){setStatus(row.id,w.key,value);}};const choice=window.MosaicPopover.mount(host,options);rowChoices.push(choice);statuses.push({wave:w,host,choice,options});});rowViews.set(row.id,{fields,dates,remove,statuses});updateRow(row.id);});
-          const addRow=add(tbody,'tr','mh-add-row');addRow.hidden=!open;add(addRow,'td').setAttribute('aria-hidden','true');const cell=add(addRow,'td');cell.colSpan=6;const b=button(cell,'+ Add L3 item');b.classList.add('mh-mutation');b.addEventListener('click',()=>addItem(group.l1,group.l2));
+          group.rows.forEach((row,index)=>{
+            const line=add(tbody,'tr','mh-item-row');line.hidden=!open;line.dataset.rowId=row.id;if(!index)line.id=uid+'-group-'+row.id;
+            const level=add(line,'td','mh-item-level');add(level,'span','','L3');let remove;
+            if(canEdit){remove=button(level,'Remove');remove.className='mh-remove mh-mutation';remove.addEventListener('click',()=>removeItem(row.id));}
+            const content=add(line,'td','mh-item-content'),fields={l3:add(content,'div','mh-inline-field'),info:add(content,'div','mh-inline-field')};
+            const dates=canEdit?button(content,'Add dates'):add(content,'span','mh-read-dates');
+            if(canEdit){dates.className='mh-dates mh-mutation';dates.addEventListener('click',()=>editItem(row.id));}
+            const appCell=add(line,'td','mh-apps');fields.apps=add(appCell,'div','mh-inline-field');add(line,'td','mh-count-cell','—');const statuses=[];
+            model.waves.forEach(w=>{
+              const cell=add(line,'td','mh-wave-cell');cell.setAttribute('headers',uid+'-column-'+w.key);
+              if(!canEdit){badge(cell,row[w.key],model.statuses.find(status=>status.code===row[w.key]).label);return;}
+              const host=add(cell,'div','mh-status-choice mh-tone-'+tones[row[w.key]]),options={label:row.l3+' · '+w.label,value:row[w.key],options:model.statuses.map(s=>({value:s.code,label:s.label})),onChange(value){setStatus(row.id,w.key,value);}};
+              const choice=window.MosaicPopover.mount(host,options);rowChoices.push(choice);statuses.push({wave:w,host,choice,options});
+            });rowViews.set(row.id,{fields,dates,remove,statuses});updateRow(row.id);
+          });
+          if(canEdit){const addRow=add(tbody,'tr','mh-add-row');addRow.hidden=!open;add(addRow,'td').setAttribute('aria-hidden','true');const cell=add(addRow,'td');cell.colSpan=6;const b=button(cell,'+ Add L3 item');b.classList.add('mh-mutation');b.addEventListener('click',()=>addItem(group.l1,group.l2));}
         });
       });updateControls();
     }
-    function renderView(){tableArea.hidden=view!=='heatmap';chartHost.hidden=view==='heatmap';legend.hidden=view==='gantt';tabButtons.forEach((b,key)=>{b.setAttribute('aria-selected',String(key===view));b.tabIndex=key===view?0:-1;});viewPanel.setAttribute('aria-labelledby',uid+'-tab-'+view);chart?.destroy();chart=null;if(view==='heatmap')renderTable();else{rowChoices.splice(0).forEach(c=>c.destroy());tbody.replaceChildren();rowViews.clear();groupViews.clear();chart=window.MosaicHeatmapViews.mount(chartHost,{mode:view,groups:currentGroups(),model,onEdit:editItem,onStatus:setStatus,disabled:locked()});updateSummary(currentGroups());updateControls();}}
+    function renderView(){tableArea.hidden=view!=='heatmap';chartHost.hidden=view==='heatmap';legend.hidden=view==='gantt';tabButtons.forEach((b,key)=>{b.setAttribute('aria-selected',String(key===view));b.tabIndex=key===view?0:-1;});viewPanel.setAttribute('aria-labelledby',uid+'-tab-'+view);chart?.destroy();chart=null;if(view==='heatmap')renderTable();else{rowChoices.splice(0).forEach(c=>c.destroy());tbody.replaceChildren();rowViews.clear();groupViews.clear();chart=window.MosaicHeatmapViews.mount(chartHost,{mode:view,groups:currentGroups(),model,canEdit,onEdit:canEdit?editItem:undefined,onStatus:canEdit?setStatus:undefined,disabled:locked()});updateSummary(currentGroups());updateControls();}}
     function switchView(next){if(!finishInline())return;view=next;renderView();}
     listen(query,'input',()=>{if(!finishInline()){query.value=filters.query;return;}filters.query=query.value;renderView();});
     function resetFilters(){filters={section:'',app:'',query:''};query.value='';refreshFilters();renderView();}
@@ -1139,18 +1244,27 @@
     function dialog(title,intro,confirmLabel,onConfirm,build,recovery=false){const unavailable=()=>locked()&&!(recovery&&loaded&&['error','conflict'].includes(state?.phase));if(modal||unavailable()||(!recovery&&!finishInline()))return;const trigger=document.activeElement,layer=el('div','mh-dialog-layer');layer.dataset.mosaicOwned='';const panel=add(layer,'section','mh-dialog');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.tabIndex=-1;const h=add(panel,'h2','',title);h.id=uid+'-dialog-title';panel.setAttribute('aria-labelledby',h.id);add(panel,'p','',intro);const form=add(panel,'form'),inputs=build?build(form):{},error=add(form,'p','mh-dialog-error');error.setAttribute('role','alert');error.hidden=true;const controls=add(form,'div','mh-dialog-actions'),cancel=button(controls,'Cancel'),confirm=button(controls,confirmLabel,null,true);confirm.type='submit';const inert=[],overflow=document.body.style.overflow;document.body.append(layer);Array.from(document.body.children).forEach(node=>{if(node!==layer&&!['SCRIPT','STYLE','LINK'].includes(node.tagName)){inert.push([node,node.getAttribute('inert')]);node.setAttribute('inert','');}});document.body.style.overflow='hidden';modal={layer,panel,trigger,inert,overflow,values:Object.values(inputs).map(n=>[n,n.value])};cancel.addEventListener('click',()=>closeModal());form.addEventListener('submit',event=>{event.preventDefault();try{if(unavailable())throw Error('Resolve the pending save first.');const commit=onConfirm(inputs);closeModal(false);commit?.();}catch(reason){if(modal){error.textContent=reason.message;error.hidden=false;}else setFeedback(reason.message,true);}});layer.addEventListener('click',event=>{if(event.target===layer)closeModal();});layer.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();closeModal();}else if(event.key==='Tab'){const all=[...panel.querySelectorAll('button,input,textarea')].filter(n=>!n.disabled),first=all[0],last=all.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}});(form.querySelector('input')||cancel).focus();}
     function dialogField(form,key,label,value,type,max){const wrap=add(form,'div','mh-dialog-field'),caption=add(wrap,'label','',label),input=add(wrap,type==='textarea'?'textarea':'input');caption.htmlFor=uid+'-edit-'+key;input.id=caption.htmlFor;if(type!=='textarea')input.type=type||'text';else input.rows=3;input.value=value||'';if(max)input.maxLength=max;return input;}
     function freshId(){return 'l3-'+(window.crypto.randomUUID?window.crypto.randomUUID():Date.now().toString(36)+'-'+(++sequence));}
-    function addItem(l1,l2){if(draft.rows.length>=model.limits.rows){setFeedback('The heatmap has reached its '+model.limits.rows+'-item limit.',true);return;}
+    function addItem(l1,l2){if(!canEdit)return;if(draft.rows.length>=model.limits.rows){setFeedback('The heatmap has reached its '+model.limits.rows+'-item limit.',true);return;}
       dialog(l1?'Add an L3 item':'Add a capability','Your new item will be saved to the shared plan.','Add item',inputs=>{const row={id:freshId(),l1:l1||inputs.l1.value,l2:l2||inputs.l2.value,l3:inputs.l3.value,apps:inputs.apps.value.split(',').map(v=>v.trim()).filter(Boolean),w1:'',w2:'',w3:'',info:''};const next=model.normalizeDocument({schemaVersion:1,rows:[...draft.rows,row]});return()=>{submit(next);expanded.add(JSON.stringify([row.l1.trim(),row.l2.trim()]));resetFilters();focusItem(row.id);};},form=>{const fields={};if(!l1){fields.l1=dialogField(form,'l1','L1 section',filters.section||'','text',model.limits.section);fields.l2=dialogField(form,'l2','L2 capability','','text',model.limits.capability);}fields.l3=dialogField(form,'l3','L3 item name','','text',model.limits.item);fields.apps=dialogField(form,'apps','Applications (comma separated)','','text',model.limits.apps*(model.limits.app+2));return fields;});
     }
     function focusItem(id){const node=view==='heatmap'?rowViews.get(id)?.dates:[...chartHost.querySelectorAll('button[data-row-id]')].find(button=>button.dataset.rowId===id);(node||tabButtons.get(view)).focus({preventScroll:true});}
     function editItem(id){const row=findRow(id);if(!row)return;dialog('Item details','Update this item and its delivery dates. Changes save when you finish.','Update item',inputs=>{const changes={l3:inputs.l3.value,apps:inputs.apps.value.split(',').map(v=>v.trim()).filter(Boolean),info:inputs.info.value,startDate:inputs.startDate.value,endDate:inputs.endDate.value};const next=clone(draft),item=next.rows.find(r=>r.id===id);if(!item)throw Error('This item is no longer available.');Object.assign(item,changes);model.normalizeDocument(next);return()=>{patchRow(id,changes);focusItem(id);};},form=>({l3:dialogField(form,'l3','L3 item name',row.l3,'text',model.limits.item),apps:dialogField(form,'apps','Applications (comma separated)',row.apps.join(', '),'text',model.limits.apps*(model.limits.app+2)),info:dialogField(form,'info','Notes',row.info,'textarea',model.limits.info),startDate:dialogField(form,'startDate','Start date',row.startDate,'date'),endDate:dialogField(form,'endDate','End date',row.endDate,'date')}));}
     function removeItem(id){const row=findRow(id);if(!row)return;dialog('Remove this L3 item?','“'+row.l3+'” will be removed from the shared plan.','Remove item',()=>()=>{const next=clone(draft);next.rows=next.rows.filter(r=>r.id!==id);submit(next);refreshFilters();renderView();(view==='heatmap'?(allButton.hidden?addArea:allButton):tabButtons.get(view)).focus({preventScroll:true});});}
     function download(){const edit=activeEdit;let exported;try{const next=clone(draft);if(edit){const row=next.rows.find(r=>r.id===edit.id);if(!row)throw Error('This item is no longer available.');row[edit.key]=edit.key==='apps'?edit.input.value.split(',').map(s=>s.trim()).filter(s=>s&&s!=='—'&&s!=='-'):edit.input.value;}exported=model.normalizeDocument(next);}catch(error){if(edit){edit.error.textContent=error.message;edit.error.hidden=false;edit.input.setAttribute('aria-invalid','true');edit.input.setAttribute('aria-describedby',edit.error.id);edit.input.focus({preventScroll:true});}else setFeedback(error.message||'The heatmap cannot be exported yet.',true);return;}if(edit){edit.error.textContent='';edit.error.hidden=true;edit.input.removeAttribute('aria-invalid');edit.input.removeAttribute('aria-describedby');}const blob=new window.Blob([JSON.stringify(exported,null,2)+'\n'],{type:'application/json'}),url=window.URL.createObjectURL(blob),a=el('a');a.href=url;a.download='mosaic-heatmap-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();window.setTimeout(()=>window.URL.revokeObjectURL(url),1000);}
-    async function load(){if(!alive)return;const token=++operation;controller?.abort();controller=new window.AbortController();loaded=false;workspace.hidden=true;updateControls();setFeedback('');try{const result=await store.load({signal:controller.signal});if(!alive||token!==operation)return;draft=model.normalizeDocument(result.document);auto?.destroy();auto=window.MosaicHeatmapAutosave.create({store,initial:{document:draft,revision:result.revision},onChange:onSaveState});state=auto.snapshot;loaded=true;workspace.hidden=false;expanded.clear();refreshFilters();renderView();updateControls();settle('ready');}catch(error){if(alive&&token===operation){statusLine.textContent='Shared heatmap unavailable';setFeedback(error.message||'The heatmap could not load.',true,[['Try again','retry-load']]);settle('error');}}finally{if(alive&&token===operation)root.setAttribute('aria-busy','false');}}
-    function canLeave(){if(!finishInline())return false;if(state?.phase==='uncertain')return false;if(state?.phase==='saving'){setFeedback('Wait for the current change to finish saving before leaving.',true);return false;}return !(state?.dirty||modalDirty())||window.confirm('Leave without saving these changes? Export them first if you need a copy.');}
-    listen(window,'beforeunload',event=>{if(state?.dirty||state?.pending||inlineDirty()||modalDirty()){event.preventDefault();event.returnValue='';}});
+    function downloadUnfinished(){if(!unfinished.length)return;const value={_comment:'Local recovery copy only. The heatmap is the submitted draft; unfinishedFields contains text that was not submitted. Restore it manually after editing access is available.',heatmap:draft,unfinishedFields:unfinished};const blob=new window.Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'}),url=window.URL.createObjectURL(blob),a=el('a');a.href=url;a.download='mosaic-heatmap-unsaved-work-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();window.setTimeout(()=>window.URL.revokeObjectURL(url),1000);}
+    async function load(){if(!alive)return;const token=++operation;controller?.abort();controller=new window.AbortController();loaded=false;canEdit=false;auto?.destroy();auto=null;workspace.hidden=true;updateControls();setFeedback('');try{
+      const request={signal:controller.signal};
+      const [result,access]=await Promise.all([store.load(request),Promise.resolve().then(()=>store.access?.(request)).catch(()=>({canEdit:false,reason:'unverified'}))]);
+      if(!alive||token!==operation)return;
+      draft=model.normalizeDocument(result.document);canEdit=access?.canEdit===true;accessReason=access?.reason==='restricted'?'restricted':canEdit?'allowed':'unverified';
+      if(canEdit){auto=window.MosaicHeatmapAutosave.create({store,initial:{document:draft,revision:result.revision},onChange:onSaveState});state=auto.snapshot;}
+      else state={document:draft,revision:result.revision,phase:'idle',dirty:false,pending:false};
+      unfinished.length=0;loaded=true;workspace.hidden=false;expanded.clear();refreshFilters();renderView();updateControls();settle('ready');
+    }catch(error){if(alive&&token===operation){statusLine.textContent='Shared heatmap unavailable';setFeedback(error.message||'The heatmap could not load.',true,[['Try again','retry-load']]);settle('error');}}finally{if(alive&&token===operation)root.setAttribute('aria-busy','false');}}
+    function canLeave(){if(!finishInline())return false;if(state?.phase==='uncertain')return false;if(state?.phase==='saving'){setFeedback('Wait for the current change to finish saving before leaving.',true);return false;}return !(state?.dirty||modalDirty()||unfinished.length)||window.confirm('Leave without saving these changes? Export them first if you need a copy.');}
+    listen(window,'beforeunload',event=>{if(state?.dirty||state?.pending||inlineDirty()||modalDirty()||unfinished.length){event.preventDefault();event.returnValue='';}});
     listen(document,'focusin',event=>{if(modal&&!modal.panel.contains(event.target))modal.panel.focus({preventScroll:true});});
-    listen(root,'click',event=>{const b=event.target.closest('button[data-action]');if(!b||!root.contains(b)||b.disabled)return;const action=b.dataset.action;if(action==='retry-save'){if(!state?.error)return;if(state.phase==='error'&&!finishInline())return;try{auto.retry();}catch(error){setFeedback(error.message,true);}return;}if(action==='export'){download();return;}if(action==='retry-load'){load();return;}if(action==='reload'){if(state?.phase==='saving'||state?.phase==='uncertain')return;dialog('Reload the shared heatmap?','Your unsaved changes will be replaced. Export them first if you want to keep a copy.','Reload shared version',()=>()=>{finishInline(false);load();},null,true);return;}if(!finishInline())return;if(action==='reset')resetFilters();else if(action==='expand'){const groups=currentGroups(),all=groups.every(g=>expanded.has(g.key));groups.forEach(g=>{if(all)expanded.delete(g.key);else expanded.add(g.key);});renderTable();allButton.focus({preventScroll:true});}else if(action==='add-area')addItem();});
+    listen(root,'click',event=>{const b=event.target.closest('button[data-action]');if(!b||!root.contains(b)||b.disabled)return;const action=b.dataset.action;if(action==='recheck-access'){recheckAccess();return;}if(action==='export-unfinished'){downloadUnfinished();return;}if(action==='retry-save'){if(!canEdit||!state?.error)return;if(state.phase==='error'&&!finishInline())return;try{auto.retry();}catch(error){setFeedback(error.message,true);}return;}if(action==='export'){download();return;}if(action==='retry-load'){load();return;}if(action==='reload'){if(state?.phase==='saving'||state?.phase==='uncertain')return;dialog('Reload the shared heatmap?','Your unsaved changes will be replaced. Export them first if you want to keep a copy.','Reload shared version',()=>()=>{finishInline(false);load();},null,true);return;}if(!finishInline())return;if(action==='reset')resetFilters();else if(action==='expand'){const groups=currentGroups(),all=groups.every(g=>expanded.has(g.key));groups.forEach(g=>{if(all)expanded.delete(g.key);else expanded.add(g.key);});renderTable();allButton.focus({preventScroll:true});}else if(action==='add-area')addItem();});
     // Commit at click capture, after the pointer has landed. Shrinking a textarea
     // during mousedown/blur would move the next button before mouseup and lose its click.
     listen(root,'mousedown',event=>{const next=event.target.closest('button');if(event.button===0&&activeEdit&&next&&!activeEdit.host.contains(next))event.preventDefault();});
